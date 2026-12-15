@@ -1,0 +1,112 @@
+ vasp.6.5.0 16Dec24 (build Dec 11 2025 13:43:48) gamma-only                      
+ executed on             LinuxGNU date 2026.11.25  10:15:11
+ running    2 mpi-ranks, with    1 threads/rank, on    1 nodes
+ each image running on    1 cores
+ distrk:  each k-point on    1 cores,    1 groups
+ distr:  one band on NCORE=   1 cores,    1 groups
+
+
+--------------------------------------------------------------------------------------------------------
+
+
+ INCAR:
+   PREC = Normal
+   ENCUT = 250
+   EDIFF = 1E-4
+   NELM = 60
+   IBRION = 3
+   POTIM = 0.1
+   NSW = 3
+   IMAGES = 2
+   SPRING = -5
+   ISYM = 0
+   LWAVE = .FALSE.
+   LCHARG = .FALSE.
+
+ POTCAR:    PAW_PBE H 15Jun2001                   
+ POTCAR:    PAW_PBE H 15Jun2001                   
+   SHA256 =  030f79b5d3ab3cf0e668861823c8fb652ff669f3e15e46930bd03bfd63a607b6 H/POTCAR              
+   COPYR  = (c) Copyright 15Jun2001 Georg Kresse                                                    
+   COPYR  = This file is part of the software VASP. Any use, copying, and all other rights are regul
+   COPYR  = If you do not have a valid VASP license, you may not use, copy or distribute this file. 
+   VRHFIN =H: ultrasoft test                                                                        
+   LEXCH  = PE                                                                                      
+   EATOM  =    12.4884 eV,    0.9179 Ry                                                             
+                                                                                                    
+   TITEL  = PAW_PBE H 15Jun2001                                                                     
+   LULTRA =        F    use ultrasoft PP ?                                                          
+   IUNSCR =        0    unscreen: 0-lin 1-nonlin 2-no                                               
+   RPACOR =    0.000    partial core radius                                                         
+   POMASS =    1.000; ZVAL   =    1.000    mass and valenz                                          
+   LREAL  =      F    real-space projection
+   NLSPLINE    = F    spline interpolate recip. space projectors
+   LCOMPAT=      F    compatible to vasp.4.4
+   GGA_COMPAT  = T    GGA compatible to vasp.4.4-vasp.4.6
+   LMAXPAW     = -100 max onsite density
+   LMAXMIX     =    2 max onsite mixed and CHGCAR
+   NSW    =      3    number of steps for IOM
+   NBLOCK =      1;   KBLOCK =      3    inner block; outer block 
+   IBRION =      3    ionic relax: 0-MD 1-quasi-New 2-CG
+   NFREE  =      0    steps in history (QN), initial steepest desc. (CG)
+   ISIF   =      2    stress and relaxation
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =        -6.13501412 eV
+
+  energy  without entropy=       -6.14660993  energy(sigma->0) =       -6.13887939
+
+
+  energy of chain is (eV)         0.000000 for this image         0.000000
+  tangential force (eV/A)        -3.816953
+  left and right image   0.120000  0.120000 A
+ TANGENT                                        CHAIN-FORCE (eV/Angst)
+ -----------------------------------------------------------------------------------
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =        -6.39378490 eV
+
+  energy  without entropy=       -6.40538071  energy(sigma->0) =       -6.39765017
+
+
+  energy of chain is (eV)         0.000000 for this image         0.000000
+  tangential force (eV/A)        -3.487053
+  left and right image   0.108432  0.161094 A
+ TANGENT                                        CHAIN-FORCE (eV/Angst)
+ -----------------------------------------------------------------------------------
+ 
+ POSITION                                       TOTAL-FORCE (eV/Angst)
+ -----------------------------------------------------------------------------------
+      5.00000      5.00000      5.07784         0.000000     -0.000000      1.923495
+      5.00000      5.00000      5.90216        -0.000000      0.000000     -1.923495
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =        -6.60685855 eV
+
+  energy  without entropy=       -6.61845436  energy(sigma->0) =       -6.61072382
+
+
+  energy of chain is (eV)         0.000000 for this image         0.000000
+  tangential force (eV/A)        -2.442149
+  left and right image   0.105328  0.212606 A
+ TANGENT                                        CHAIN-FORCE (eV/Angst)
+ -----------------------------------------------------------------------------------
+   grid                                    :      27571. kBytes
+   one-center                              :          1. kBytes
+   wavefun                                 :        362. kBytes
+ 
+  
+  
+ General timing and accounting informations for this job:
+ ========================================================
+  
+                  Total CPU time used (sec):        5.739
+                            User time (sec):        5.412
+                          System time (sec):        0.327
+                         Elapsed time (sec):        5.729
+  
+                   Maximum memory used (kb):      122904.
+                   Average memory used (kb):          N/A
+  
+                          Minor page faults:       180604
+                          Major page faults:            4
+                 Voluntary context switches:          128

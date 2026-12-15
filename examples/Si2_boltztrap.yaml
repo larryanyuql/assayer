@@ -1,0 +1,28 @@
+# 示例计算请求：2 原子 Si 的玻尔兹曼输运（P3-07 真实算例入口）
+#
+# 用法（在仓库根目录；test-host 是占位平台名，换成你的平台）：
+#   $A plan   examples/Si2_boltztrap.yaml --platform test-host --explain
+#   $A submit examples/Si2_boltztrap.yaml --platform test-host --dry-run
+#   $A submit examples/Si2_boltztrap.yaml --platform test-host --yes
+#   $A status --poll ; $A fetch
+#   $A transport run:<run_id>@transport_mesh --doping -1e19 1e19 \
+#        --temperature 300 400 600 800 --btp2-out case --plot transport.png
+#
+# 半导体必须给载流子浓度（--doping）：本征 Si 在 300 K 的自由载流子比 24³ 网格
+# 能分辨的下限还少，自洽费米能只会给出 0 电导率。
+project: Si2_boltztrap
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/Si2.POSCAR
+  properties:
+    dimensionality: 3D
+    metallicity: semiconductor
+    magnetic: false
+    magnetic_order: NM
+    band_gap_ev: 1.17
+
+calculations:
+  - type: transport
+    properties: [conductivity]
+platform: local

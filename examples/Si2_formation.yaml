@@ -1,0 +1,23 @@
+# 示例计算请求：金刚石 Si 原胞的总能与全弛豫（后续超胞/缺陷的晶格常数来源）（P3-02 稳定性验收）
+#
+# 用法（test-host 是占位平台名，换成你的平台）：
+#   assayer plan   examples/Si2_formation.yaml --explain
+#   assayer submit examples/Si2_formation.yaml --yes
+#   assayer status --poll ; assayer fetch
+project: P3_02_Si2_formation
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/Si2.POSCAR
+  properties:
+    dimensionality: 3D
+    metallicity: semiconductor
+    magnetic: false
+    magnetic_order: NM
+    band_gap_ev: 0.61
+
+calculations:
+  - type: stability
+    properties: [formation_energy]
+
+platform: local

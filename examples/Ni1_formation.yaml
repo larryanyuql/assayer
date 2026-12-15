@@ -1,0 +1,24 @@
+# 示例计算请求：fcc Ni 原胞（1 原子）的总能、全弛豫（Ni 是铁磁：FM + 初始磁矩）（P3-02 稳定性验收）
+#
+# 用法（test-host 是占位平台名，换成你的平台）：
+#   assayer plan   examples/Ni1_formation.yaml --explain
+#   assayer submit examples/Ni1_formation.yaml --yes
+#   assayer status --poll ; assayer fetch
+project: P3_02_Ni1_formation
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/Ni1.POSCAR
+  properties:
+    dimensionality: 3D
+    metallicity: metal
+    magnetic: true
+    magnetic_order: FM
+
+    magnetic_moments:
+      Ni: 0.7
+calculations:
+  - type: stability
+    properties: [formation_energy]
+
+platform: local

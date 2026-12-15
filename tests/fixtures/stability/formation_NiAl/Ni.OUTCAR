@@ -1,0 +1,46 @@
+ vasp.6.5.0 16Dec24 (build Dec 11 2025 13:43:48) complex                         
+ executed on             LinuxGNU date 2026.11.22  13:53:08
+ running    8 mpi-ranks, with    1 threads/rank, on    1 nodes
+ distrk:  each k-point on    8 cores,    1 groups
+ distr:  one band on NCORE=   8 cores,    1 groups
+
+
+--------------------------------------------------------------------------------------------------------
+
+
+ INCAR:
+   SYSTEM = Ni/formation_energy:static
+   PREC = Accurate
+   ENCUT = 479
+   NELM = 200
+   ALGO = Normal
+   LWAVE = .FALSE.
+   LCHARG = .TRUE.
+   ISYM = 2
+   NCORE = 8
+   ISMEAR = -5
+   SIGMA = 0.05
+   ISPIN = 2
+   ICHARG = 1
+   NBANDS = 12
+   IBRION = -1
+   NSW = 0
+   MAGMOM = 0.7
+
+ POTCAR:    PAW_PBE Ni_pv 06Sep2000               
+ POTCAR:    PAW_PBE Ni_pv 06Sep2000               
+   SHA256 =  368cd815a19284a5fda64519f43fef792dad8376deb9e2da41aae78b997dc50e Ni_pv/POTCAR          
+   COPYR  = (c) Copyright 06Sep2000 Georg Kresse                                                    
+   COPYR  = This file is part of the software VASP. Any use, copying, and all other rights are regul
+   COPYR  = If you do not have a valid VASP license, you may not use, copy or distribute this file. 
+   VRHFIN =Ni:                                                                                      
+   LEXCH  = PE                                                                                      
+   EATOM  =  3501.1230 eV,  257.3253 Ry                                                             
+                                                                                                    
+   TITEL  = PAW_PBE Ni_pv 06Sep2000                                                                 
+...
+------------------------ aborting loop because EDIFF is reached ----------------------------------------
+   NSW = 0
+   NSW    =      0    number of steps for IOM
+  free  energy   TOTEN  =        -5.49116484 eV
+ General timing and accounting informations for this job:

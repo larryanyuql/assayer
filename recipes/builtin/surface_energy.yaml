@@ -1,0 +1,176 @@
+# 配方：表面能（surface_energy）—— 设计文档 §5「稳定性评估」行（任务 P3-02）
+#
+# 物理解法：
+#     γ = [E_slab − Σ n_i·μ_i] / (N_surf · A)
+#   * E_slab：板层（含真空）的总能；
+#   * Σ n_i·μ_i：同量原子放在体相里的能量（化学计量板层用体相每原子能量折算；
+#     非化学计量板层必须由调用方给各元素 μ，取值受"不析出竞争相"约束）；
+#   * N_surf：**表面个数**（对称板层 = 2，单面 = 1）——猜成 2 会让 γ 小一半；
+#   * A = |a×b|：板层表面面积（约定表面法线是 **c 轴**，真空沿 c 加长）。
+#
+# 三条铁律（写在这里而不是代码里，因为它们都是建模选择）：
+#   1. 真空必须真的在 POSCAR 里：assayer **不会**替你把 c 轴拉长（那会静默改变
+#      你的结构）；真空不足时 `slab_vacuum` 校验器直接报错。
+#   2. 上下表面不等价（只固定一侧、或极性表面）必须开偶极修正，否则真空能级倾斜，
+#      γ 与功函数都系统性偏移。
+#   3. 板层弛豫**绝不放体积**：ISIF=3 会把真空"弛豫掉"（板层互相吸引），看起来还收敛。
+schema: assayer.recipe/1
+
+id: surface_energy
+version: 1.0.0
+calculation_type: stability
+description: >-
+  板层表面能：固定晶胞弛豫原子位置（ISIF=2）+ 高精度静态总能，产出可与体相参考
+  相减的板层总能。含 2D 真空判据与偶极修正；f 电子自动 +U，金属/半导体分别展宽。
+provides:
+  - surface_energy
+  - total_energy
+  - forces
+  - relaxed_structure
+accuracy: accurate
+method: GGA
+
+method_bias:
+  LDA: -10
+  GGA: 0
+  GGA+U: 15
+  meta-GGA: 20
+  hybrid: 30
+
+applicability:
+  # 板层模型必须显式声明 2D：`slab_vacuum` 校验器与真空轴判定都以它为前提
+  dimensionality: [2D]
+  metallicity: [metal, semiconductor, insulator]
+  magnetic_order: [NM, FM, AFM, FiM, para]
+  engine: [vasp]
+  requires_prerequisite: []
+  # charge_state 已声明 = 这是缺陷超胞（中性或带电），表面能不是那样算的
+  conditions:
+    charge_state_declared: false
+
+modifiers:
+  - when:
+      contains_f: true
+    set: { lda_u: true, ldauu: auto, ldaul: auto, lmaxmix: 6 }
+    reason: "含 f 电子：表面原子的配位数与体相不同，4f/5f 的关联修正不一致会让 γ 有系统误差"
+
+  - when:
+      contains_heavy: true
+    set: { lasph: true, lreal: false }
+    reason: "含重元素：全势球修正（LASPH）影响表面层的总能，重元素的 SOC 还会让表面态分裂"
+
+  - when:
+      metallicity: metal
+    set: { ismear: -5, sigma: 0.05 }
+    reason: "金属板层：四面体法（ISMEAR=-5，带 Blöchl 修正）给出正确占据；金属表面态多，高斯展宽会压低总能"
+
+  # ⚠️ 但**板层**要覆盖上面的选择：真空方向没有色散，k_z 通常只有 1 个点，
+  # 四面体法在这样的网格上会把 SCF 搅得振荡（2026-11-22 实测 Al(111) 16 原子板层：
+  # 9 个电子步 dE 仍在 0.4 eV 量级）。金属板层的标准做法是 Methfessel-Paxton。
+  - when:
+      metallicity: metal
+      dimensionality: 2D
+    set: { ismear: 1, sigma: 0.10 }
+    reason: "金属板层：真空方向无 k 色散（k_z=1），四面体法不可靠；改用 Methfessel-Paxton（ISMEAR=1，SIGMA=0.10）稳定 SCF"
+
+  - when:
+      metallicity: [semiconductor, insulator]
+    set: { ismear: 0, sigma: 0.05 }
+    reason: "半导体/绝缘体板层：高斯展宽（ISMEAR=0），表面态落在带隙里时四面体法易振荡"
+
+  # 板层的真空与偶极修正：两条必须同时在
+  - when:
+      dimensionality: 2D
+    set: { vacuum_thickness: 15.0, dipole_correction: true, lvtot: true }
+    reason: "板层：真空 ≥15 Å（不足时镜像相互作用把 γ 算偏）；偶极修正处理上下不对称，LVTOT 留下真空能级供核对"
+
+  - when:
+      vdw_dominated: true
+    set: { ivdw: 11, dispersion: D3 }
+    reason: "vdW 主导体系：层状材料的表面能几乎全由色散贡献，不加 D3 会显著偏高"
+
+  - when:
+      num_sites: ">150"
+    set: { lreal: true, algo: Fast }
+    reason: "大板层（>150 原子）：实空间投影 + Fast 算法，否则 SCF 内存与耗时不可控"
+
+# 不依赖 structure_optimization：那会做 ISIF=3 体积弛豫，把板层的真空弛豫掉。
+depends_on: []
+
+engines:
+  vasp:
+    functional: PBE
+    fingerprint_keys: [functional, ENCUT, KPOINTS_density, LDAU, POTCAR_hash, ISIF, EDIFFG, LDIPOL]
+    steps:
+      - name: relax_slab
+        description: 固定晶胞弛豫原子位置（ISIF=2）——只放开表面几层，底部固定
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-6
+          NELM: 160
+          IBRION: 2
+          ISIF: 2
+          NSW: 200
+          # 表面能对残余应力比体相敏感：力判据收到 0.01 eV/Å
+          EDIFFG: -0.01
+          ISYM: 2
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          # 板层的面内是周期性的，面外只有一个大晶胞：k 密度按面内算即可
+          scheme: auto_density
+          density: 40
+
+      - name: static
+        description: 高精度静态总能（ISIF=2、NSW=0）：进入 γ 公式的那个数
+        depends_on_step: relax_slab
+        restart_from: { poscar: CONTCAR, chgcar: CHGCAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-7
+          NELM: 200
+          ALGO: Normal
+          ICHARG: 1
+          IBRION: -1
+          NSW: 0
+          ISYM: 2
+          LWAVE: false
+          LCHARG: false
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 60
+
+validation:
+  - check: scf_converged
+    message: "静态步 SCF 未收敛时板层总能不可用，γ 会偏几十 meV/Å²"
+  - check: ionic_converged
+    value: 0.01
+    tolerance: 0.01
+    severity: warning
+    message: "表面原子未弛豫干净时 γ 随初始构型变化（不可复现）"
+  - check: forces_below
+    value: 0.02
+    severity: warning
+  - check: slab_symmetric
+    severity: warning
+    message: "上下表面不等价时 N_surf 与偶极修正的假设都要复核"
+
+parsers: [outcar_vasp]
+
+resource_profile:
+  cores_per_node: 32
+  cores_min: 8
+  nodes_per_100_atoms: 1
+  walltime_hours_per_100_atoms: 20
+  memory_gb_per_node: 128
+
+notes:
+  - "γ 的两个口径：eV/Å²（VASP 的能量/面积）与 J/m²（文献常用，1 eV/Å² = 16.02176634 J/m²）；assayer stability surface 两个都报"
+  - "对称板层才可以用 N_surf=2：把上下两侧都放开、且两侧终止面等价。只固定一侧（或一侧吸附了东西）时必须用 N_surf=1，否则 γ 直接错一倍"
+  - "体相参考必须与板层用**同一泛函/同一 ENCUT/同一套 +U**，并且用同一赝势：γ 是两三个大数之差，口径不一致的误差（几十 meV/Å²）与真实差异同量级"
+  - "板层厚度要扫：γ 随层数收敛慢（金属 5–7 层、共价半导体 8–12 层），报最终值前至少验证两层厚度差 < 0.02 J/m²"
+  - "非化学计量板层（含空位、吸附物、极性终止）必须用 --mu 给出各元素化学势：按体相每原子能量折算只对应某一组特定生长条件"

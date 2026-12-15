@@ -1,0 +1,198 @@
+# 配方：介电函数 / 光学性质（optics_dielectric）—— 设计文档 §5「光学性质」行（P1-08）
+#
+# 泛函取舍（本配方 method: hybrid，accuracy: accurate）：
+#   设计文档 §5 明确"光学性质默认 HSE06 / GW"，主因是 GGA 的带隙低估会让吸收边
+#   整体红移。VASP 官方也确认 LOPTICS 对 HF/屏蔽交换/杂化泛函**有效**（杂化泛函下
+#   用有限差分求 dH/dk）：见 https://vasp.at/wiki/index.php/LOPTICS
+#
+# 为什么不能同时用 LEPSILON：LEPSILON（DFPT）**不支持**杂化泛函，且它的优势正是
+#   "不需要空带"，与 LOPTICS"需要大量空带"的取向相反：
+#   见 https://vasp.at/wiki/index.php/LEPSILON
+#   ⇒ 本配方只走 LOPTICS 一条路，静态介电常数请另用 GGA + LEPSILON 单独核对。
+#
+# 精度要点（都来自 VASP 官方说明 + 2026-11-23 的实测）：
+#   1. NBANDS 要比默认大约 2–3 倍（否则高频介电函数被截断）；引擎的 auto 估值
+#      默认只有占据带的 1.5 倍，所以本配方显式给 nbands_factor: 2.5；
+#   2. NEDOS 决定频率网格点数，而 **OUTCAR 只印每 10 个点**（行数 = NEDOS/10）。
+#      实测 Si：NEDOS=2000 → 0.4 eV 步长，ε₂ 峰被削低 11%（40.3 vs 45.5）、
+#      ε₂→ε₁ 的 KK 反演偏差 16%；NEDOS=20000 → 0.04 eV，KK 偏差 0.12%。
+#      所以这里用 20000，而不是常见的"~2000"；
+#   3. SIGMA 必须远小于 CSHIFT，否则高斯展宽与 Kramers-Kronig 的洛伦兹展宽叠加；
+#   4. LOPTICS 与 ISMEAR=-2 不兼容；四面体法（ISMEAR=-5）+ LOPTICS 需要 VASP ≥ 6.3。
+schema: assayer.recipe/1
+
+id: optics_dielectric
+version: 1.0.0
+calculation_type: optical
+description: >-
+  介电函数与光学性质：HSE06 自洽基态 + ICHARG=11 固定电荷密度后用 LOPTICS
+  求频率依赖介电张量 ε(ω)，产出 ε₁/ε₂、吸收系数、折射率与 HSE06 带隙。
+  含 f 电子自动加 +U（HSE06+U）；NBANDS/NEDOS/CSHIFT 按光学计算的要求设置。
+provides:
+  - dielectric_function
+  - absorption_coefficient
+  - refractive_index
+  - band_gap
+  - fermi_level
+  - total_energy
+accuracy: accurate
+method: hybrid
+
+method_bias:
+  LDA: -10
+  GGA: 0
+  GGA+U: 15
+  meta-GGA: 20
+  hybrid: 30
+
+applicability:
+  dimensionality: [3D, 2D, 1D, 0D]
+  metallicity: [metal, semiconductor, insulator]
+  magnetic_order: [NM, FM, AFM, FiM, para]
+  engine: [vasp]
+  requires_prerequisite: []
+
+modifiers:
+  - when:
+      contains_f: true
+    set: { lda_u: true, ldauu: auto, ldaul: auto, lmaxmix: 6 }
+    reason: "含 f 电子：4f/5f 的关联误差会把 f 态错误地放进带隙（决定吸收边位置），HSE06+U 才能同时给对带隙与 f 态能量"
+
+  - when:
+      contains_heavy: true
+    set: { lasph: true, lreal: false }
+    reason: "含重元素：全势球修正（LASPH）影响带边与跃迁矩阵元；重元素的 SOC 还会改变带边简并度（需要 vasp_ncl/非共线才能描述）"
+
+  - when:
+      metallicity: metal
+    set: { ismear: -5, sigma: 0.05 }
+    reason: "金属：四面体法（ISMEAR=-5，带 Blöchl 修正）。注意 LOPTICS 只给带间跃迁，金属的介电函数还需要 Drude 自由载流子项，见 notes"
+
+  - when:
+      metallicity: [semiconductor, insulator]
+    set: { ismear: 0, sigma: 0.01 }
+    reason: "半导体/绝缘体：ISMEAR=0 的展宽参数必须远小于 CSHIFT（0.1 eV），否则高斯展宽与 Kramers-Kronig 的洛伦兹展宽叠加，ε₂ 的峰形与吸收边都被双重展宽"
+
+  - when:
+      dimensionality: 2D
+    set: { vacuum_thickness: 15.0, dipole_correction: true, lvtot: true }
+    reason: "二维体系：真空层 ≥15 Å 并开偶极修正；层状材料的介电响应是各向异性的，真空不足会让层间方向（ε_zz）完全错"
+
+  - when:
+      vdw_dominated: true
+    set: { ivdw: 11, dispersion: D3 }
+    reason: "vdW 主导体系：加 D3(BJ) 校正，否则层间距与层间杂化错误，吸收谱的低能结构随之偏移"
+
+  - when:
+      num_sites: ">100"
+    set: { lreal: true, algo: Fast }
+    reason: "大体系（>100 原子）：实空间投影 + Fast 算法；杂化泛函 + LOPTICS 的成本随原子数增长很快"
+
+depends_on:
+  - recipe: structure_optimization
+    outputs: [CONTCAR, CHGCAR]
+    pass_to: { poscar: CONTCAR, chgcar: CHGCAR }
+
+engines:
+  vasp:
+    functional: HSE06
+    fingerprint_keys: [functional, ENCUT, KPOINTS_density, LDAU, POTCAR_hash, CSHIFT, NEDOS]
+    steps:
+      - name: scf_hse
+        description: HSE06 自洽基态：写出 CHGCAR 供 LOPTICS 步固定电荷密度
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          # 杂化泛函的精确交换对截断更敏感：在平台默认 ×1.3 之上再加到 ×1.4
+          encut_factor: 1.4
+          EDIFF: 1.0E-6
+          # 杂化泛函 SCF 收敛更慢，NELM 与算法都要放宽
+          NELM: 200
+          ALGO: Damped
+          # ── HSE06：三件套必须同时出现，只写 functional 不会渲染成 INCAR ──
+          LHFCALC: true
+          AEXX: 0.25
+          HFSCREEN: 0.2
+          # 精确交换的库伦奇点用快速但足够精确的截断处理
+          PRECFOCK: Fast
+          IBRION: -1
+          NSW: 0
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 40
+
+      - name: optics
+        description: >-
+          LOPTICS 光学响应：ICHARG=11 固定 HSE06 基态电荷，求 ε₁/ε₂；
+          NBANDS 需为默认的 2–3 倍（auto 由引擎按价电子估算，是下限），NEDOS 2000
+        depends_on_step: scf_hse
+        restart_from: { poscar: CONTCAR, chgcar: CHGCAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          encut_factor: 1.4
+          EDIFF: 1.0E-6
+          NELM: 200
+          ALGO: Normal
+          ICHARG: 11
+          # 空带数：auto 会按赝势价电子算出占据带数，nbands_factor 决定倍数。
+          # 光学需要 2–3×（默认 1.5× 是 SCF 的下限），不足时高频介电函数被截断
+          # （ε₁ 在 ω→∞ 时不趋于 1）
+          NBANDS: auto
+          nbands_factor: 2.5
+          # 开启频率依赖介电矩阵（带间跃迁）
+          LOPTICS: true
+          # Kramers-Kronig 的洛伦兹展宽 η；SIGMA 必须远小于它（见修饰符）
+          CSHIFT: 0.1
+          # 频率网格点数：OUTCAR 只印 NEDOS/10 行，2000 只有 0.4 eV 步长，
+          # 会把 CSHIFT=0.1 的峰削低 11%（实测）；20000 → 0.04 eV
+          NEDOS: 20000
+          LHFCALC: true
+          AEXX: 0.25
+          HFSCREEN: 0.2
+          PRECFOCK: Fast
+          IBRION: -1
+          NSW: 0
+          LWAVE: false
+          LCHARG: false
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 60
+
+validation:
+  - check: scf_converged
+    message: "HSE06 基态未收敛时 ε(ω) 的峰位与强度都不可信（杂化泛函收敛更慢，别用默认 NELM）"
+  - check: dielectric_positive
+    severity: error
+    message: "静态介电常数必须为正且大于 1（ε₁(0) > 1）；出现负值或过大值说明空带不足或基态未收敛"
+  - check: band_gap_positive_if_semiconductor
+    severity: warning
+    message: "吸收边位置由带隙决定：若算出零带隙而材料应是半导体，先查 +U 与磁态，再查 NBANDS"
+  - check: nbands_sufficiency
+    value: 2.0
+    severity: warning
+    message: "LOPTICS 要求 NBANDS 约为默认的 2–3 倍；引擎的 auto 估值只是下限，务必核对 ε₁(ω) 在高频是否趋于 1"
+
+parsers: [outcar_vasp]
+
+resource_profile:
+  cores_per_node: 32
+  cores_min: 8
+  # HSE06 + 大量空带 + LOPTICS：单作业机时与墙钟都显著高于常规 GGA
+  nodes_per_100_atoms: 4
+  walltime_hours_per_100_atoms: 96
+  memory_gb_per_node: 128
+  min_walltime_hours: 12
+  license_tokens: 4
+
+notes:
+  - "VASP 官方说明：LOPTICS 对 HF/屏蔽交换/杂化泛函同样有效（杂化下用有限差分求 dH/dk），因此本配方直接用 HSE06 算 ε(ω)；这也是它比 GGA 更贴近实验吸收边的原因"
+  - "NBANDS 是光学计算最容易被低估的参数：官方建议约为默认的 2–3 倍，NEDOS 建议 ~2000；空带不足的典型症状是 ε₁ 在高频不趋于 1、ε₂ 的高能峰丢失"
+  - "LEPSILON（DFPT）不支持杂化泛函，且它与 LOPTICS 对 NBANDS 的要求相反，官方不建议在同一次运行里同时开启——需要精确静态介电常数时，另跑一次 GGA + LEPSILON 做交叉验证"
+  - "LOPTICS 与 ISMEAR=-2 不兼容；四面体法（ISMEAR=-5）与 LOPTICS 的组合需要 VASP ≥ 6.3，因此本配方在带隙体系用 ISMEAR=0 + 小 SIGMA"
+  - "LOPTICS 是独立粒子近似（无激子效应）：带隙修正好之后，吸收边仍会相对实验偏硬；定量吸收谱需要 BSE（ALGO=TDHF）或 GW"
+  - "金属没有带隙，LOPTICS 只给带间贡献，缺少 Drude 项（自由载流子）——金属的光学常数需要额外的 Drude 模型或 GW/输运计算，不能直接与实验 ε(ω) 比较"

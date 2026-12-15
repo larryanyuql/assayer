@@ -1,0 +1,163 @@
+# 配方：中性缺陷（defect_neutral）—— 设计文档 §5「稳定性评估」行（任务 P3-02）
+#
+# 物理解法：中性缺陷（空位/间隙/反位/替代）的形成能
+#     E_f(D^0) = E_tot(D^0) − E_tot(bulk) − Σ n_i·μ_i
+# 与 formation_energy 的区别**只在两处，但都是致命的**：
+#   1. **晶胞绝不能弛豫**：缺陷超胞的晶胞体积是人为选的（要跟体相一样才能相减），
+#      ISIF=3 会让它为了容纳缺陷而收缩/膨胀 ⇒ 形成能里混进一个虚假的弛豫能；
+#   2. 需要 **ISYM=0**：缺陷破坏了对称性，强行保对称会让原子弛豫到错误的构型。
+# 因此本配方自带 relax_ions（ISIF=2），**不** depends_on structure_optimization。
+#
+# 与 defect_charged 的分工：本配方只管 q=0。带电情形（NELECT 增删电子、背景电荷、
+# 势能对齐）在 defect_charged 里，两者的条件互斥（charge_state 0 / !=0）。
+schema: assayer.recipe/1
+
+id: defect_neutral
+version: 1.0.0
+calculation_type: stability
+description: >-
+  中性点缺陷：固定晶胞弛豫（ISIF=2、ISYM=0）+ 高精度静态总能，产出可与体相参考
+  相减、并配合化学势算形成能的中性超胞总能。f 电子自动 +U。
+provides:
+  - defect_formation_energy
+  - total_energy
+  - forces
+  - relaxed_structure
+accuracy: accurate
+method: GGA
+
+method_bias:
+  LDA: -10
+  GGA: 0
+  GGA+U: 15
+  meta-GGA: 20
+  hybrid: 30
+
+applicability:
+  dimensionality: [3D, 2D, 1D, 0D]
+  metallicity: [metal, semiconductor, insulator]
+  magnetic_order: [NM, FM, AFM, FiM, para]
+  engine: [vasp]
+  requires_prerequisite: []
+  # 只有显式声明了 charge_state = 0 的体系才走"中性缺陷"这条路：
+  # charge_state 未声明（None）表示完整晶体，属于 formation_energy。
+  conditions:
+    charge_state: 0
+
+modifiers:
+  - when:
+      contains_f: true
+    set: { lda_u: true, ldauu: auto, ldaul: auto, lmaxmix: 6 }
+    reason: "含 f 电子：缺陷能级与局域 f 占据强耦合，不加 +U 时 f 态会错误地钉在带隙中央"
+
+  - when:
+      contains_heavy: true
+    set: { lasph: true, lreal: false }
+    reason: "含重元素：全势球修正影响缺陷态能量；重元素的 SOC 让缺陷能级进一步分裂"
+
+  - when:
+      metallicity: metal
+    set: { ismear: -5, sigma: 0.05 }
+    reason: "金属：四面体法（ISMEAR=-5，带 Blöchl 修正），避免缺陷引起的部分占据带被错误劈开"
+
+  - when:
+      metallicity: [semiconductor, insulator]
+    set: { ismear: 0, sigma: 0.05 }
+    reason: "半导体/绝缘体：高斯展宽（ISMEAR=0）稳定缺陷超胞的 SCF（深能级缺陷用四面体法易振荡）"
+
+  - when:
+      dimensionality: 2D
+    set: { vacuum_thickness: 15.0, dipole_correction: true, lvtot: true }
+    reason: "二维/板层缺陷：真空 ≥15 Å 并开偶极修正，否则镜像电荷与虚假电场会让缺陷能级偏移零点几 eV"
+
+  - when:
+      vdw_dominated: true
+    set: { ivdw: 11, dispersion: D3 }
+    reason: "vdW 主导体系：加 D3(BJ) 校正，否则层状主体材料的层间距与缺陷局域环境都不对"
+
+  - when:
+      num_sites: ">100"
+    set: { lreal: true, algo: Fast }
+    reason: "大超胞（>100 原子）：实空间投影 + Fast 算法，否则 SCF 内存与耗时不可控"
+
+# 不依赖 structure_optimization（那是 ISIF=3 的体相弛豫，对缺陷超胞是错的）
+depends_on: []
+
+engines:
+  vasp:
+    functional: PBE
+    fingerprint_keys: [functional, ENCUT, KPOINTS_density, LDAU, POTCAR_hash, ISYM, EDIFFG]
+    steps:
+      - name: relax_defect
+        description: 中性缺陷的离子弛豫（固定晶胞、不保对称）：缺陷局域畸变必须弛豫干净
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-6
+          NELM: 200
+          ALGO: Normal
+          IBRION: 2
+          ISIF: 2
+          NSW: 300
+          EDIFFG: -0.01
+          # 缺陷破坏了对称性：开 ISYM 会把原子拉回高对称构型
+          ISYM: 0
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 40
+
+      - name: static
+        description: 中性缺陷静态：输出静电势供"中性超胞"侧的势能对齐参考
+        depends_on_step: relax_defect
+        restart_from: { poscar: CONTCAR, chgcar: CHGCAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-7
+          NELM: 200
+          ALGO: Normal
+          ICHARG: 1
+          IBRION: -1
+          NSW: 0
+          ISYM: 0
+          # 中性体系不需要 NELECT（VASP 从 POTCAR 自己算）：
+          # 显式写 NELECT 只会在 ZVAL 表出错时把错误藏起来
+          LVTOT: true
+          LVHAR: true
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 48
+
+validation:
+  - check: scf_converged
+    message: "缺陷超胞 SCF 未收敛时总能不可用：形成能会出现几十 meV 的漂移"
+  - check: ionic_converged
+    value: 0.01
+    tolerance: 0.01
+    severity: warning
+  - check: forces_below
+    value: 0.02
+    severity: warning
+    message: "缺陷局域畸变未弛豫干净时，形成能会随初始构型变化（不可复现）"
+
+parsers: [outcar_vasp]
+
+resource_profile:
+  cores_per_node: 32
+  cores_min: 8
+  nodes_per_100_atoms: 1
+  walltime_hours_per_100_atoms: 18
+  memory_gb_per_node: 128
+
+notes:
+  - "形成能公式：E_f(D) = E_tot(D) − E_tot(bulk) − Σ n_i·μ_i；Δn 由**两个成分相减**得到（`assayer stability defect` 自动算，不手工填）"
+  - "超胞必须足够大：空位/间隙的局域畸变与镜像相互作用按 1/L 衰减，缺陷间距离 ≥ 10 Å 才可报绝对值"
+  - "体相参考必须与缺陷超胞用**同一泛函/ENCUT/赝势/k 点密度口径**，且体相用同一个超胞（有缺陷时不能拿原胞比）"
+  - "μ_i 不是自由参数：取值受'不析出竞争相'约束，用 `assayer stability hull` 拿到化学势顶点后再代入"
+  - "缺陷能级要报跃迁能级时，同一缺陷的每个电荷态都要单独弛豫+静态，并用同一个对齐流程（见 defect_charged）"

@@ -1,0 +1,36 @@
+# 示例计算请求：Al(111) 的功函数（P3-09 表面/界面验收）
+#
+# 物理要点：
+#   * 板层**必须**声明 `dimensionality: 2D`：真空层厚度与偶极修正的真空轴判定都以它
+#     为前提；assayer 不会替你补真空（真空要已经在 POSCAR 里，本结构 16 Å）。
+#   * 功函数只要**一个静态点**（IBRION=-1、NSW=0）+ `LVTOT=.TRUE.`；`LVHAR` 千万别开
+#     ——它会把 LVTOT 盖掉，LOCPOT 只剩 Hartree 项，而 E_F 是相对总势的零点。
+#   * 板厚/真空要自己验：4 层是不够的（本仓库实测 4/6/8 层的 W 是 3.92/3.97/4.01 eV
+#     量级，差别在 0.05 eV 以内；真空 16 Å 时总势只有中央 ~4 Å 是平的）。
+#
+# 用法（test-host 是占位平台名，换成你的平台）：
+#   assayer plan   examples/Al111_workfunction.yaml --explain
+#   assayer submit examples/Al111_workfunction.yaml --yes
+#   assayer status --poll ; assayer fetch
+#   assayer workfunction run:<id>@potential --plot out/wf.png
+#
+# 差分电荷还要两份额外的静态（同一个晶胞）：
+#   #  ① 板层（把 O 删掉、晶胞不动）② 单个 O（把 Al 全删掉、O 留在原处）
+#   assayer charge-difference --total run:<吸附>@charge_density \
+#                             --slab  <板层目录> --fragment <O 目录> --plot out/cd.png
+project: P3_09_Al111_workfunction
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/Al111_O_fcc.POSCAR
+  properties:
+    dimensionality: 2D
+    metallicity: metal
+    magnetic: false
+    magnetic_order: NM
+
+calculations:
+  - type: surface
+    properties: [work_function, charge_density_difference]
+
+platform: local

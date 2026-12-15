@@ -1,0 +1,176 @@
+# 配方：vdW 主导体系（层状块体的弛豫、层间距与结合能）—— 任务清单 §6 P3-10
+#
+# 物理解法：层状体系的结合能几乎全来自色散，纯 GGA 给不出——石墨的层间距会被高估
+# 0.3–0.6 Å（实测见 review §3.1）。所以这条配方**强制带色散校正**，并把"用哪种"
+# 显式写死在一个语义参数上，而不是让引擎自己猜。
+#
+# 三个实测过的坑（VASP 6.5.0，本仓库 review §3.2–3.4）：
+#   1. **IVDW 的编号容易反着记**：11 = D3（零阻尼）、12 = D3（Becke-Johnson 阻尼）、
+#      13 = D4。写反不报错，层间距只差 0.05–0.1 Å——所以配方里写死 12 并在 notes 里
+#      说明为什么选 BJ（中等距离更平滑、对层内面间距不敏感）。
+#   2. **D4（13）需要 -DDFTD4 编译**：本机二进制没有，VASP 启动即 fatal。
+#      要用 D4 请先 `assayer vdw-check` 看 OUTCAR 有没有那行报错。
+#   3. **D3 的泛函参数表只覆盖 PE/RE/RP/PS 等**：GGA=MK（optB86b）配 D3 会 fatal。
+#      vdW-DF 泛函（optB86b-vdW 等）走的是 LUSE_VDW 那条路，两条路**不能同时开**
+#      （同时开 = 双重计数，VASP 不报错）。
+#
+# 验收口径：`assayer interlayer` 报层心距与层间最近原子距离；`assayer vdw-scan`
+# 用固定 c 的 E(d) 拟合出独立于弛豫的 d0——两条证据差 ≤0.05 Å 才算"层间距正确"。
+schema: assayer.recipe/1
+
+id: vdw_structure
+version: 1.0.0
+calculation_type: vdw
+description: >-
+  vdW 主导体系（层状块体）的弛豫：带色散校正（默认 D3-BJ）弛豫晶胞与内坐标，
+  产出平衡层间距、层间结合能与总能。二维体系自动补 ≥20 Å 真空层并冻结面内晶胞。
+provides:
+  - interlayer_spacing
+  - binding_energy
+  - equilibrium_geometry
+  - total_energy
+accuracy: balanced
+method: GGA+vdW
+
+method_bias:
+  GGA: -20
+  "GGA+vdW": 25
+  "GGA+U+vdW": 20
+  meta-GGA: 10
+  hybrid: 0
+
+applicability:
+  dimensionality: [3D, 2D]
+  metallicity: [metal, semiconductor, insulator]
+  magnetic_order: [NM, FM, AFM, FiM, para]
+  engine: [vasp]
+  #: 只对声明了 vdW 主导的材料启用：非层状体系用这条配方只会多算一次色散项
+  conditions:
+    vdw_dominated: true
+
+modifiers:
+  # 语义参数 ``dispersion`` 必须显式给：选择器的 method_fitness 读的是它，而不是
+  # 步骤里的 INCAR 标签 ``IVDW``。只写 ``IVDW`` 时选择器会认为"没有色散校正"、
+  # 把 method_fitness 压到 0.25（置信度 0.65 < 0.72），于是**每次都要 --select**
+  # ——2026-11-25 加示例时真撞上过。
+  - when:
+      vdw_dominated: true
+    set: { dispersion: D3BJ }
+    reason: "vdW 主导体系：本配方固定 D3-BJ（IVDW=12）；语义参数 dispersion 供选择器确认'色散已启用'"
+
+  - when:
+      contains_f: true
+    set: { lda_u: true, ldauu: auto, ldaul: auto, lmaxmix: 6 }
+    reason: "含 f 电子：4f/5f 的关联修正会改变层内键长，层间距随之偏移；比较不同色散方案必须用同一套 U"
+
+  - when:
+      contains_heavy: true
+    set: { lasph: true, lreal: false }
+    reason: "含重元素：全势球修正影响层间电荷分布与色散校正的有效 C6"
+
+  - when:
+      metallicity: metal
+    set: { ismear: -5, sigma: 0.05 }
+    reason: "金属层状体系（如石墨插层化合物）：四面体法给稳定的占据与费米能级"
+
+  - when:
+      metallicity: [semiconductor, insulator]
+    set: { ismear: 0, sigma: 0.05 }
+    reason: "半导体/绝缘体层状体系：高斯展宽，避免四面体法在窄带隙下的占据振荡"
+
+  # 二维：真空 + 冻结面内（ISIF=2）。**不能**用 ISIF=3——那会把真空层也当成自由度。
+  - when:
+      dimensionality: 2D
+    set: { vacuum_thickness: 20.0, relax_cell: false, relax_volume: false, relax_shape: false }
+    reason: "二维层：补 ≥20 Å 真空并冻结面内晶胞（ISIF=2），否则 c 会被压真空的力拉回去"
+
+  - when:
+      num_sites: ">200"
+    set: { lreal: true, algo: Fast }
+    reason: "大超胞（>200 原子）：实空间投影 + Fast 算法，避免 SCF 内存与耗时爆炸"
+
+depends_on: []
+
+engines:
+  vasp:
+    functional: PBE
+    fingerprint_keys:
+      [functional, ENCUT, KPOINTS_density, IVDW, LUSE_VDW, PARAM1, PARAM2, GGA, POTCAR_hash]
+    steps:
+      - name: relax
+        description: >-
+          晶胞 + 内坐标弛豫（ISIF=3；二维时由修饰符改成 2）：层间距是**唯一**要
+          收敛的自由度时也要放开 c，否则 a 的误差会通过面内应变传到层间距上
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-6
+          EDIFFG: -0.01
+          NELM: 200
+          IBRION: 2
+          ISIF: 3
+          NSW: 100
+          ISMEAR: 0
+          SIGMA: 0.05
+          # D3(BJ)：IVDW=12（11 是零阻尼，写反不报错）
+          IVDW: 12
+          LWAVE: false
+          LCHARG: false
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 48
+
+      - name: static
+        description: >-
+          收敛后的静态单点：层间距与结合能只从**同一套**设置的能量里减，所以这一步
+          必须继承上一步的色散方案与 ENCUT（指纹键里已有 IVDW）
+        depends_on_step: relax
+        restart_from: { poscar: CONTCAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-6
+          NELM: 200
+          IBRION: -1
+          NSW: 0
+          ISMEAR: 0
+          SIGMA: 0.05
+          IVDW: 12
+          LWAVE: false
+          LCHARG: false
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 60
+
+validation:
+  - check: scf_converged
+    message: "层间距来自弛豫后的结构；SCF 未收敛时能量与力都不可用"
+  - check: ionic_converged
+    value: 0.01
+    tolerance: 0.01
+    severity: warning
+    message: "EDIFFG=-0.01：层间距对残余力敏感（残余 0.02 eV/Å 可让 c 偏 0.02 Å 量级）"
+  - check: vdw_scheme_consistent
+    severity: error
+    message: "LUSE_VDW 与 IVDW 同时开会双重计数；D3 配不支持的 GGA 会 fatal；D4 需要 DFTD4 编译"
+  - check: interlayer_gap_reported
+    severity: info
+    message: "层间距要同时报层心距与层间最近原子距离——单原子层两者相等，TMD 差 3 Å"
+
+parsers: [outcar_vasp]
+
+resource_profile:
+  cores_per_node: 32
+  cores_min: 8
+  nodes_per_100_atoms: 1
+  walltime_hours_per_100_atoms: 12
+  memory_gb_per_node: 128
+
+notes:
+  - "石墨实测（VASP 6.5.0 / PBE / ENCUT 520 / 12×12×4）：PBE 无校正的 c 比实验大 0.5 Å 量级，D3-BJ 与 optB86b-vdW 都回到实验附近（review §3.1 有全表）"
+  - "IVDW=11 是 D3 零阻尼、12 是 D3-BJ、13 是 D4：VASP 源码 src/subdftd3.F 的 CASE 派发表 + setfuncpar 才说得清，OUTCAR 里回显的 VDW_S8/VDW_SR（11）与 VDW_A1/VDW_A2（12）是判据"
+  - "D4（IVDW=13）要求二进制用 -DDFTD4 编译；本机的 vasp_std 没有，启动即 fatal（'The code was not compiled with DFTD4 support'）"
+  - "GGA=MK/ML 不在 D3 的参数表里（表里只有 PE/RE/RP/PS/B/TPSS/SCAN 等），配 IVDW=11/12 会 fatal——vdW-DF 泛函请走 LUSE_VDW + PARAM1/PARAM2"
+  - "两层/多层异质结用 `assayer heterostructure` 拼 POSCAR，再用 heterostructure 配方弛豫（ISIF=2）"

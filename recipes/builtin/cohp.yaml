@@ -1,0 +1,157 @@
+# 配方：COHP / ICOHP（cohp）—— 设计文档 §5「表面/界面」行（P3-09）
+#
+# **COHP 不是 VASP 的输出。** 实测（2026-11-25）：VASP 6.5.0 的源码全树不分大小写
+# 搜 "cohp" 零命中，也没有写 COHPCAR 的路径；集群 /opt 里没有 LOBSTER。
+# COHP 必须由 LOBSTER（读 WAVECAR + POTCAR + vasprun.xml 做投影）算出来。
+#
+# 所以本配方的职责只有一件：**把输入准备到 LOBSTER 能直接跑**——
+#   * LWAVE=.TRUE.（WAVECAR 是 LOBSTER 的本征矢来源，几 GB，要留磁盘）；
+#   * ISYM=-1（完整 k 集，不做对称性约化，LOBSTER 需要未对称化的本征矢）；
+#   * LORBIT=11（逐轨道投影，供 PDOS/逐轨道 COHP 归因）。
+# 跑完得到 COHPCAR.lobster / ICOHPLIST.lobster，再用 `assayer cohp <目录>` 读结论。
+schema: assayer.recipe/1
+
+id: cohp
+version: 1.0.0
+calculation_type: surface
+description: >-
+  键级分析（COHP/ICOHP）：板层弛豫 + 投影静态（LWAVE/LORBIT=11/ISYM=-1）产出
+  WAVECAR 与逐轨道投影，供 LOBSTER 做 COHP 投影。三维/二维皆可；二维板层自动
+  补 ≥15 Å 真空层并开偶极修正。
+provides:
+  - cohp
+  - pdos
+  - work_function
+  - fermi_level
+  - total_energy
+accuracy: balanced
+method: GGA
+
+method_bias:
+  LDA: -10
+  GGA: 0
+  GGA+U: 15
+  meta-GGA: 20
+  hybrid: 30
+
+applicability:
+  dimensionality: [3D, 2D, 1D, 0D]
+  metallicity: [metal, semiconductor, insulator]
+  magnetic_order: [NM, FM, AFM, FiM, para]
+  engine: [vasp]
+  requires_prerequisite: []
+
+modifiers:
+  - when:
+      contains_f: true
+    set: { lda_u: true, ldauu: auto, ldaul: auto, lmaxmix: 6 }
+    reason: "含 f 电子：4f/5f 的关联修正改变 f 态与配体轨道的杂化，COHP 的成键/反键分布随之移动；比较时必须用同一套 U"
+
+  - when:
+      contains_heavy: true
+    set: { lasph: true, lreal: false }
+    reason: "含重元素：全势球修正影响半芯态与价带的杂化；重元素还需要非共线才能描述 SOC 对键的影响"
+
+  - when:
+      metallicity: metal
+    set: { ismear: -5, sigma: 0.05 }
+    reason: "金属：四面体法（ISMEAR=-5）；COHP 的积分上限是费米能级，E_F 错了整条 ICOHP 都错"
+
+  - when:
+      metallicity: [semiconductor, insulator]
+    set: { ismear: 0, sigma: 0.05 }
+    reason: "半导体/绝缘体：高斯展宽稳定 SCF；LOBSTER 也要求占据数明确（ISMEAR=0 最稳）"
+
+  - when:
+      dimensionality: 2D
+    set: { vacuum_thickness: 15.0, dipole_correction: true }
+    reason: "二维板层：真空层 ≥15 Å 并开偶极修正，否则周期镜像的虚假电场会改变表面态的占据"
+
+  - when:
+      vdw_dominated: true
+    set: { ivdw: 11, dispersion: D3 }
+    reason: "vdW 主导体系：COHP 对层间距离敏感，必须先有正确的层间距"
+
+depends_on:
+  - recipe: structure_optimization
+    outputs: [CONTCAR, CHGCAR]
+    pass_to: { poscar: CONTCAR, chgcar: CHGCAR }
+
+engines:
+  vasp:
+    functional: PBE
+    fingerprint_keys: [functional, ENCUT, KPOINTS_density, LDAU, POTCAR_hash, LORBIT, ISYM]
+    steps:
+      - name: relax_slab
+        description: 板层弛豫（ISIF=2），真空层按 vacuum_thickness 补齐
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-5
+          NELM: 200
+          IBRION: 2
+          ISIF: 2
+          NSW: 200
+          EDIFFG: -0.02
+          ISYM: 2
+          IVDW: 11
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 48
+
+      - name: projection
+        description: >-
+          投影静态：LWAVE 保留 WAVECAR（LOBSTER 的本征矢来源）、LORBIT=11 逐轨道投影、
+          ISYM=-1 关闭对称性约化（LOBSTER 要完整 k 集）
+        depends_on_step: relax_slab
+        restart_from: { poscar: CONTCAR, chgcar: CHGCAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-6
+          NELM: 200
+          ALGO: Normal
+          ICHARG: 1
+          IBRION: -1
+          NSW: 0
+          LORBIT: 11
+          LWAVE: true
+          LCHARG: true
+          # 关闭一切对称性：LOBSTER 需要完整 k 点集与未对称化的本征矢
+          ISYM: -1
+          IVDW: 11
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 60
+
+validation:
+  - check: scf_converged
+    message: "COHP 的积分上限是费米能级：SCF 不收敛时 E_F 漂移，整条 ICOHP 都错"
+  - check: ionic_converged
+    value: 0.02
+    tolerance: 0.02
+    severity: warning
+  - check: wavecar_written
+    severity: error
+    message: "LOBSTER 必须读 WAVECAR：LWAVE=.TRUE. 且 ISYM=-1，否则投影出来的 COHP 不是这个体系的"
+
+parsers: [outcar_vasp, doscar_projected]
+
+resource_profile:
+  cores_per_node: 32
+  cores_min: 8
+  # ISYM=-1 把 k 点全展开，WAVECAR 可能几十 GB：磁盘与内存都要按大算例留
+  nodes_per_100_atoms: 2
+  walltime_hours_per_100_atoms: 36
+  memory_gb_per_node: 128
+
+notes:
+  - "COHP 不是 VASP 原生输出（VASP 6.5.0 源码无 COHP 关键字），必须用 LOBSTER 读 WAVECAR + POTCAR + vasprun.xml 投影；本配方只负责把输入备好"
+  - "ISYM=-1 会让 k 点不再约化、WAVECAR 体积按对称性倍数膨胀：算之前先看好磁盘余量"
+  - "COHP 的符号约定各工具不同：LOBSTER 写的是 −COHP（成键为正）。assayer cohp 把约定写进结论，读反了成键/反键正好相反"
+  - "ICOHP 的绝对值不是能量（单位无量纲、按每对键计），只用来比较同类键的强弱；跨体系只比同一种键"
+  - "LOBSTER 会把能量轴平移到 E_F=0：积分上限就是 0，不要拿 VASP 的 E-fermi 再减一次"

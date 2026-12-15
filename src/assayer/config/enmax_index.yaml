@@ -1,0 +1,544 @@
+# ENMAX / ZVAL 索引（元素 → 真实赝势抬头数据）
+#
+# 来源（2026-11-22）：从测试机的 `PAW_PBE` 赝势库**逐份读抬头行**生成：
+#   ENMAX（eV）、ZVAL（价电子数）、SHA256（内容哈希）、source（库内相对路径）。
+# 只读元数据与算哈希，**不复制、不分发赝势正文**（全局判据 5）。
+#
+# 两条口径（改动前必读）：
+#   * `variant` 是**人工选定**的推荐变体（不是 ENMAX 最大的那个）——换变体会改
+#     物理（价电子数、晶格常数）与算力；要换请连同 `enmax`/`zval` 一起换。
+#   * `zval` 用于带电缺陷的 NELECT = Σ n_i·ZVAL_i − q，缺失时 `NELECT: auto` 会
+#     明确报错而不是猜（见 engines/vasp/adapter.py::_resolve_charge）。
+#   * 库中缺的元素保留原有近似值并**不带** zval：`enmax_for` 仍可用，但
+#     `zval_for` 会拒绝——宁可报错，也不要用一个猜的价电子数算电荷态。
+#
+# 重新生成：`assayer doctor --write-enmax-index <路径>`（本机有库）或按上面的
+# 来源手工核对；schema 与优先级见设计文档 §10.1。
+schema: assayer.enmax_index/1
+
+elements:
+  H:
+    enmax: 250.000
+    variant: H
+    zval: 1.000
+    sha256: c7c1440066f80b3689496d8a45f8df6af183c40e59b514734edddfaa6840a3be
+    source: PAW_PBE/H/POTCAR
+  He:
+    enmax: 478.896
+    variant: He
+    zval: 2.000
+    sha256: d0ee36bc0d37f064eb65b43685fcfa1d5e214b983132fa15d74f0fb26077fd60
+    source: PAW_PBE/He/POTCAR
+  Li:
+    enmax: 499.034
+    variant: Li_sv
+    zval: 3.000
+    sha256: 201875120238865c2f235e24081bce20639c4ae21bc4e97e31f9e3b7cc8fb95b
+    source: PAW_PBE/Li_sv/POTCAR
+  Be:
+    enmax: 308.768
+    variant: Be_sv
+    zval: 4.000
+    sha256: e0d72afd5454ae7ddef2016cc3ff5f57eb305e083e63af2f7dd3151cd293efe3
+    source: PAW_PBE/Be_sv/POTCAR
+  B:
+    enmax: 318.614
+    variant: B
+    zval: 3.000
+    sha256: 3c576d41d253782b61eacc6b38f22578b3e9d5f15e67b0b0b37215a332ce8a35
+    source: PAW_PBE/B/POTCAR
+  C:
+    enmax: 400.000
+    variant: C
+    zval: 4.000
+    sha256: e324f39f282d3fd6b99a7bff390f4b2441edd3dd3eac607d1f1c01376f3d0dc0
+    source: PAW_PBE/C/POTCAR
+  N:
+    enmax: 400.000
+    variant: N
+    zval: 5.000
+    sha256: c3b51ab8258f836d3c8d29beefa95be51fc95b5d0ab7aca6cba204207a69162a
+    source: PAW_PBE/N/POTCAR
+  O:
+    enmax: 400.000
+    variant: O
+    zval: 6.000
+    sha256: 8a74b9a1f5fdb3d0c3e0183c7873177abdbef07d407b310b7edcd9ed0a3eea64
+    source: PAW_PBE/O/POTCAR
+  F:
+    enmax: 400.000
+    variant: F
+    zval: 7.000
+    sha256: ec55d2d2ba9b66dab8054d479e8aa803f576915d541bf26f5d1ecce77f4e501c
+    source: PAW_PBE/F/POTCAR
+  Ne:
+    enmax: 343.606
+    variant: Ne
+    zval: 8.000
+    sha256: 4f74c8044087750ac02d8534ea880918cbe070c8d1ad98d1c33a6d6b1ad523d5
+    source: PAW_PBE/Ne/POTCAR
+  Na:
+    enmax: 259.561
+    variant: Na_pv
+    zval: 7.000
+    sha256: 2b32d860c36ba9efd322064e6ef91f9ebc70c2d6cae24ff69702d8368748bb32
+    source: PAW_PBE/Na_pv/POTCAR
+  Mg:
+    enmax: 403.929
+    variant: Mg_pv
+    zval: 8.000
+    sha256: 9c1ab7b832a2e0c6a472613699d255f5c01190d69448d45cb2d6283bcfff58ac
+    source: PAW_PBE/Mg_pv/POTCAR
+  Al:
+    enmax: 240.300
+    variant: Al
+    zval: 3.000
+    sha256: 1b07010218b572e3404ce1eea8fed39e24b52859ebef1517bffa2ef69b8d1315
+    source: PAW_PBE/Al/POTCAR
+  Si:
+    enmax: 245.345
+    variant: Si
+    zval: 4.000
+    sha256: 2a6df1c19701e5d97aaa59e5470b14653ddbd76935b76dacdd8792eb2eba252c
+    source: PAW_PBE/Si/POTCAR
+  P:
+    enmax: 255.040
+    variant: P
+    zval: 5.000
+    sha256: ff56d25c245497eab82fbf156c8a80195e6c8278b657680eda7251824aa36cf8
+    source: PAW_PBE/P/POTCAR
+  S:
+    enmax: 258.689
+    variant: S
+    zval: 6.000
+    sha256: a0db583a5582a6ea7248e439ca0fc308947aa01f78aa2c9fae40f93d335218de
+    source: PAW_PBE/S/POTCAR
+  Cl:
+    enmax: 262.472
+    variant: Cl
+    zval: 7.000
+    sha256: 5cf7cdbf0ea3349bae530d58a74234730aedbdd224243ec9cabf7aa5d236a794
+    source: PAW_PBE/Cl/POTCAR
+  Ar:
+    enmax: 266.408
+    variant: Ar
+    zval: 8.000
+    sha256: 0e8a9eb0b327596448460cb41f8a8197d255e567865c5b1419c308fc07939c4e
+    source: PAW_PBE/Ar/POTCAR
+  K:
+    enmax: 116.731
+    variant: K_pv
+    zval: 7.000
+    sha256: c4f070e51a55b1c26b892c8d469e956e5d1b12387e52f7e404c485a0027ed6d8
+    source: PAW_PBE/K_pv/POTCAR
+  Ca:
+    enmax: 119.559
+    variant: Ca_pv
+    zval: 8.000
+    sha256: 97031e337cc88b5eebac6332e4a2ed4870e1d3c66cb487f3f2d9ad75701e4caf
+    source: PAW_PBE/Ca_pv/POTCAR
+  Sc:
+    enmax: 222.660
+    variant: Sc_sv
+    zval: 11.000
+    sha256: 4526ab123855eb4efa39903becc1e4720ee9ba6169544b04c3558e0796b4c38f
+    source: PAW_PBE/Sc_sv/POTCAR
+  Ti:
+    enmax: 222.335
+    variant: Ti_pv
+    zval: 10.000
+    sha256: 1a7a8efddf2a5b6c8861aa48543d0531abc8e9b6e54500458b415b06354c25ba
+    source: PAW_PBE/Ti_pv/POTCAR
+  V:
+    enmax: 263.673
+    variant: V_pv
+    zval: 11.000
+    sha256: 7e6e3948baf479b1e61e3653bf3429049e07351b243ece4a7a45499cd5dea1a0
+    source: PAW_PBE/V_pv/POTCAR
+  Cr:
+    enmax: 265.681
+    variant: Cr_pv
+    zval: 12.000
+    sha256: 836672959fc86f3b167531577dbf63d7fb0b8d96aaf8b40fb3c4265879bd744b
+    source: PAW_PBE/Cr_pv/POTCAR
+  Mn:
+    enmax: 269.864
+    variant: Mn_pv
+    zval: 13.000
+    sha256: 5da6f925d338804d4244b231b43927f3fccb021320fc01db0f865b4eda5a756d
+    source: PAW_PBE/Mn_pv/POTCAR
+  Fe:
+    enmax: 293.238
+    variant: Fe_pv
+    zval: 14.000
+    sha256: e96179f13e87664e48aed485c2113db4b894f4702180a1840e8206974d0cd1f5
+    source: PAW_PBE/Fe_pv/POTCAR
+  Co:
+    enmax: 267.968
+    variant: Co
+    zval: 9.000
+    sha256: 3ae14252e5e27e2e5a5730c8d8131c6a7ea573dcc9d4d3d392959f07a3f519ee
+    source: PAW_PBE/Co/POTCAR
+  Ni:
+    enmax: 367.986
+    variant: Ni_pv
+    zval: 16.000
+    sha256: 298ae0c75c9017ac7c19a9201530db0621deb288a6cb951496859d69da6505eb
+    source: PAW_PBE/Ni_pv/POTCAR
+  Cu:
+    enmax: 368.648
+    variant: Cu_pv
+    zval: 17.000
+    sha256: 5e6725955bb98bfe67701373410d2d9928f9ef4096b10423e32537494246358c
+    source: PAW_PBE/Cu_pv/POTCAR
+  Zn:
+    enmax: 276.723
+    variant: Zn
+    zval: 12.000
+    sha256: a9e75569c74432b6efe4f522da7317143f7ca230c1076b8adbff8e3ef9494c0b
+    source: PAW_PBE/Zn/POTCAR
+  Ga:
+    enmax: 282.691
+    variant: Ga_d
+    zval: 13.000
+    sha256: af4c9f6ed9866f396fed214e4aff301d3900c7d6017cdaf0ba000e0ee72d8943
+    source: PAW_PBE/Ga_d/POTCAR
+  Ge:
+    enmax: 310.294
+    variant: Ge_d
+    zval: 14.000
+    sha256: 65e7bb492cbd552640d962a3020d969879f40de8b67d4756532e26336e2a2cb1
+    source: PAW_PBE/Ge_d/POTCAR
+  As:
+    enmax: 208.702
+    variant: As
+    zval: 5.000
+    sha256: 2e6d15be17a8728345ee1a67c31ae5820a4efbee2e6447da7ae9c8c8b077c941
+    source: PAW_PBE/As/POTCAR
+  Se:
+    enmax: 211.555
+    variant: Se
+    zval: 6.000
+    sha256: a05c46eb38f572c2de1fee7a555d4b6220baa57b41bdf4f82cef84f7b0e114c1
+    source: PAW_PBE/Se/POTCAR
+  Br:
+    enmax: 216.285
+    variant: Br
+    zval: 7.000
+    sha256: c76103971c04f7987d206b245752535bcac1f15e7af19a9e430848e1be2845b6
+    source: PAW_PBE/Br/POTCAR
+  Kr:
+    enmax: 185.331
+    variant: Kr
+    zval: 8.000
+    sha256: 2cc417d1ec034a21d0c33278e5b4654e1f44927f811c0c359d2f5d3fb56ca72d
+    source: PAW_PBE/Kr/POTCAR
+  Rb:
+    enmax: 121.882
+    variant: Rb_pv
+    zval: 7.000
+    sha256: 102bdfd45ec8daa79e19d668b307589de8212dae5e750ffd3d5a9395825bcc10
+    source: PAW_PBE/Rb_pv/POTCAR
+  Sr:
+    enmax: 229.353
+    variant: Sr_sv
+    zval: 10.000
+    sha256: 26957a1630f71512c13dcfcbb74950a3188e7890abd628900a2aa06246dbe8f4
+    source: PAW_PBE/Sr_sv/POTCAR
+  Y:
+    enmax: 202.626
+    variant: Y_sv
+    zval: 11.000
+    sha256: 81f1f2340ed9ea0669478dabe2649395ba9a4585f0436f993c30afebce522a2a
+    source: PAW_PBE/Y_sv/POTCAR
+  Zr:
+    enmax: 229.898
+    variant: Zr_sv
+    zval: 12.000
+    sha256: e3d75732e64ed47e733ef12202d7082321f6b043dd450e16fe03b686b180cdc0
+    source: PAW_PBE/Zr_sv/POTCAR
+  Nb:
+    enmax: 208.608
+    variant: Nb_pv
+    zval: 11.000
+    sha256: 086061c276946e9fc55bb7633d9ce78b32a420dec762592491c07c1c47ded114
+    source: PAW_PBE/Nb_pv/POTCAR
+  Mo:
+    enmax: 224.584
+    variant: Mo_pv
+    zval: 12.000
+    sha256: 58bd9a91067c7debbbe0998aa4f061c16bcd88e23c3dfbf3beaa0862475a9462
+    source: PAW_PBE/Mo_pv/POTCAR
+  Tc:
+    enmax: 263.523
+    variant: Tc_pv
+    zval: 13.000
+    sha256: 778a7e9e6b12c2e1833d90112be68f532852d1b3ee3d342beb13c80183cccac7
+    source: PAW_PBE/Tc_pv/POTCAR
+  Ru:
+    enmax: 240.049
+    variant: Ru_pv
+    zval: 14.000
+    sha256: b667ae3aa3a39e2897514c34081f8d68837fc98f63f959e2149ad09ee85d7a12
+    source: PAW_PBE/Ru_pv/POTCAR
+  Rh:
+    enmax: 247.408
+    variant: Rh_pv
+    zval: 15.000
+    sha256: 6509dff522a291f7a1796886a03a6db8c034544705d9e0f2bff513d8972fb05a
+    source: PAW_PBE/Rh_pv/POTCAR
+  Pd:
+    enmax: 250.925
+    variant: Pd
+    zval: 10.000
+    sha256: 511b1d219e8296389751f0b51dbb97c1dafa933aa13acda49a4f60f5357a04ff
+    source: PAW_PBE/Pd/POTCAR
+  Ag:
+    enmax: 249.844
+    variant: Ag
+    zval: 11.000
+    sha256: d2e399fa2a358bf13ab57d58824fd42a4ef5f6695a3a1eeeacbf07fc02dc5b5b
+    source: PAW_PBE/Ag/POTCAR
+  Cd:
+    enmax: 274.336
+    variant: Cd
+    zval: 12.000
+    sha256: d05cfe5e86f68dd511f07cc24345a088413980016b98bb2c220619760f6fa17f
+    source: PAW_PBE/Cd/POTCAR
+  In:
+    enmax: 239.211
+    variant: In_d
+    zval: 13.000
+    sha256: 7304ac38b021ab26045db53715877cd85c6b9953df21a324a138bfc34372a92f
+    source: PAW_PBE/In_d/POTCAR
+  Sn:
+    enmax: 241.083
+    variant: Sn_d
+    zval: 14.000
+    sha256: 6d289e176be4e6a602e9ff50df7281005ccf93cf49e4a9d11c5ea717e0b974ee
+    source: PAW_PBE/Sn_d/POTCAR
+  Sb:
+    enmax: 172
+    variant: Sb_d
+  Te:
+    enmax: 174.982
+    variant: Te
+    zval: 6.000
+    sha256: 420e8b7fcf5a5d19a78e04e0a5e018a05054b0d224e312acd94c67083917fab3
+    source: PAW_PBE/Te/POTCAR
+  I:
+    enmax: 175.647
+    variant: I
+    zval: 7.000
+    sha256: 021ab15943696b4a3bfdbd280c80ea30fde7cdaf21511abc7275380a49b7e3dc
+    source: PAW_PBE/I/POTCAR
+  Xe:
+    enmax: 153.118
+    variant: Xe
+    zval: 8.000
+    sha256: d48d51acafd24a42768be29441f2d56ebcac0b76a20671f33dc1594c89f2b884
+    source: PAW_PBE/Xe/POTCAR
+  Cs:
+    enmax: 220.318
+    variant: Cs_sv
+    zval: 9.000
+    sha256: a0763b32b8abdfa4b151e9d47a8e87e03876004a4d68c7cc299c8be2579745ed
+    source: PAW_PBE/Cs_sv/POTCAR
+  Ba:
+    enmax: 187.181
+    variant: Ba_sv
+    zval: 10.000
+    sha256: 80d83c46d456075aa25e15b2c9d175162fad19a89a231883c48a57ae42ad62ed
+    source: PAW_PBE/Ba_sv/POTCAR
+  La:
+    enmax: 219.292
+    variant: La
+    zval: 11.000
+    sha256: b82fe40c2975cc8fdcc799a4214d30348f6c2eddf64d656f5a30654915296211
+    source: PAW_PBE/La/POTCAR
+  Ce:
+    enmax: 273.042
+    variant: Ce
+    zval: 12.000
+    sha256: 817842ad853486869a007c396d7f657c30c8a1d064e47cd4848fa05613ad6d5f
+    source: PAW_PBE/Ce/POTCAR
+  Pr:
+    enmax: 181.719
+    variant: Pr_3
+    zval: 11.000
+    sha256: deaca04e9e3ea551af36196ff9d4b223fe3e7090fa96438dd5c0f06f71c478f0
+    source: PAW_PBE/Pr_3/POTCAR
+  Nd:
+    enmax: 182.619
+    variant: Nd_3
+    zval: 11.000
+    sha256: 9407aea2e1dd5556e9d2ae88f0758a027db3ddc44a083bd4b2d5e4b90c614e0e
+    source: PAW_PBE/Nd_3/POTCAR
+  Pm:
+    enmax: 176.959
+    variant: Pm_3
+    zval: 11.000
+    sha256: 51bea17cc222fae9a280a073432e6e00db412bfccd227a6f0eb00cfe93490804
+    source: PAW_PBE/Pm_3/POTCAR
+  Sm:
+    enmax: 177.087
+    variant: Sm_3
+    zval: 11.000
+    sha256: 89de4335b9387b7c4d27a255bbf036bd3bea26ba9d4e266ce528ebddbb138b2c
+    source: PAW_PBE/Sm_3/POTCAR
+  Eu:
+    enmax: 99.328
+    variant: Eu_2
+    zval: 8.000
+    sha256: 5403633fc75b48f37e7f5e794e1aa9318cdd856e737260b5016677e5b91075ea
+    source: PAW_PBE/Eu_2/POTCAR
+  Gd:
+    enmax: 154.332
+    variant: Gd_3
+    zval: 9.000
+    sha256: 8c9f902bc9748a9f8948897fe7b8e3b9ccac89acd6059085e494613b64a5cec1
+    source: PAW_PBE/Gd_3/POTCAR
+  Tb:
+    enmax: 155.613
+    variant: Tb_3
+    zval: 9.000
+    sha256: 9ab571792f1abf4a7e63390bca09e6a8c34d81c78fdd81e0761d7a08853255c2
+    source: PAW_PBE/Tb_3/POTCAR
+  Dy:
+    enmax: 155.713
+    variant: Dy_3
+    zval: 9.000
+    sha256: 8475f43f8453e647291f4cbee750b02c355a3e2ec1e7800bcc5bc1b2701ca7fe
+    source: PAW_PBE/Dy_3/POTCAR
+  Ho:
+    enmax: 154.137
+    variant: Ho_3
+    zval: 9.000
+    sha256: 9c7e3ae970eced36ee1bb2810eb0a0d6f8de913fbbc0680b875ff0de6f592353
+    source: PAW_PBE/Ho_3/POTCAR
+  Er:
+    enmax: 155.037
+    variant: Er_3
+    zval: 9.000
+    sha256: c2226db2b88c6dd3b908d257c4993195f4cb5ce1094c6239be67bab43976b89a
+    source: PAW_PBE/Er_3/POTCAR
+  Tm:
+    enmax: 149.221
+    variant: Tm_3
+    zval: 9.000
+    sha256: 9571f13b37450b29f8f5cf9492d65b02d2e730df50adc3905f2625ee6bc8896c
+    source: PAW_PBE/Tm_3/POTCAR
+  Yb:
+    enmax: 112.578
+    variant: Yb_2
+    zval: 8.000
+    sha256: 46c2db685cc6df053ac84c22194f5496732fa139d369ed88ec60932978fc910b
+    source: PAW_PBE/Yb_2/POTCAR
+  Lu:
+    enmax: 154.992
+    variant: Lu_3
+    zval: 9.000
+    sha256: 65b4c03c660bc60819cc02ebab529e9fe6e5db067a195fa4e22631132c880afd
+    source: PAW_PBE/Lu_3/POTCAR
+  Hf:
+    enmax: 220.334
+    variant: Hf_pv
+    zval: 10.000
+    sha256: db42cd3e4a48e81eaff18895282e2f5a37f2c8c6a4b9ac45e357affc13c83b84
+    source: PAW_PBE/Hf_pv/POTCAR
+  Ta:
+    enmax: 223.667
+    variant: Ta_pv
+    zval: 11.000
+    sha256: ffb05e92ac3f68ca84c26af10a80f2fbb0cf79e16fcc96fcae98089455bbbaaa
+    source: PAW_PBE/Ta_pv/POTCAR
+  W:
+    enmax: 223.057
+    variant: W_sv
+    zval: 14.000
+    sha256: 018702d3778391c47ac506bb892e4722fbea8196c12f53aec686e9cef2cd5311
+    source: PAW_PBE/W_sv/POTCAR
+  Re:
+    enmax: 226.216
+    variant: Re
+    zval: 7.000
+    sha256: 7f338a3a7130fe1819439b555c78c6f7bd6f771c973740d03049155a74a464c8
+    source: PAW_PBE/Re/POTCAR
+  Os:
+    enmax: 228.022
+    variant: Os_pv
+    zval: 14.000
+    sha256: d0c4fec9b1ff634f2efb276144d9b456e81e5d83766851c6ebec8290d1c83d98
+    source: PAW_PBE/Os_pv/POTCAR
+  Ir:
+    enmax: 210.864
+    variant: Ir
+    zval: 9.000
+    sha256: 1a22da3672b114729b5f9ec8e36b09719dc19d22e27d40a296255630dd42b2d2
+    source: PAW_PBE/Ir/POTCAR
+  Pt:
+    enmax: 230.283
+    variant: Pt
+    zval: 10.000
+    sha256: 5107ae6ecfb7f3f49d57bb32293bfd41b371cf552993149a4f048670dd5c1cbf
+    source: PAW_PBE/Pt/POTCAR
+  Au:
+    enmax: 229.943
+    variant: Au
+    zval: 11.000
+    sha256: ec1ee5aca8475a9214c670a1c2127468662b62a6adf2550f15324cbe139af665
+    source: PAW_PBE/Au/POTCAR
+  Hg:
+    enmax: 233.204
+    variant: Hg
+    zval: 12.000
+    sha256: 726081bc86f013dfd23974a771aa41b66373d637793263002c402c025ad3193f
+    source: PAW_PBE/Hg/POTCAR
+  Tl:
+    enmax: 237.053
+    variant: Tl_d
+    zval: 13.000
+    sha256: b03ea1528b3be1b00dfcb6a513b14a03a4af5644963e75d9dcb75e3f421363c2
+    source: PAW_PBE/Tl_d/POTCAR
+  Pb:
+    enmax: 237.835
+    variant: Pb_d
+    zval: 14.000
+    sha256: 201fc0b9ddd0f4b7ba3d6bdcc3d91c12b2e6df746dfd6f9ca673ec9e6d15f80b
+    source: PAW_PBE/Pb_d/POTCAR
+  Bi:
+    enmax: 242.839
+    variant: Bi_d
+    zval: 15.000
+    sha256: 19489cf8682d97931a837b8da7bd7bcbf0777766a05659c456a4a6d9be938548
+    source: PAW_PBE/Bi_d/POTCAR
+  Th:
+    enmax: 247.306
+    variant: Th
+    zval: 12.000
+    sha256: 8419f9267a3418d0b54b6c542ba87f9f18933056be559ae14aeed0333ea85ef0
+    source: PAW_PBE/Th/POTCAR
+  U:
+    enmax: 252.502
+    variant: U
+    zval: 14.000
+    sha256: 863853eab8d65b6672e84488288ea6005d3b6d0f27c3471d8ef93be17d3a66c4
+    source: PAW_PBE/U/POTCAR
+  Np:
+    enmax: 254.260
+    variant: Np
+    zval: 15.000
+    sha256: a89562f28961494d231809956848429cf086170c196c30e882f08a61bd7147a0
+    source: PAW_PBE/Np/POTCAR
+  Pu:
+    enmax: 254.353
+    variant: Pu
+    zval: 16.000
+    sha256: 81009dad48fa1768308aa6211e401060528db63dadedbb866fe806676ce1757f
+    source: PAW_PBE/Pu/POTCAR
+  Am:
+    enmax: 255.875
+    variant: Am
+    zval: 17.000
+    sha256: a66b11fb1274c5aefe53916e702b1ddb151a4f12348b762560c2bb700c02743b
+    source: PAW_PBE/Am/POTCAR

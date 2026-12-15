@@ -1,0 +1,33 @@
+# 示例计算请求：Al(111) 上单个 O 的吸附能（P3-08 真实算例入口）
+#
+# 体系：2×2 四层 (111) 板层 = 16 Al（底面两层固定）+ 1 个 O 落在 fcc hollow，
+# 真空 16 Å。O 的初始高度 1.8 Å，弛豫后 O 会与表层三个 Al 成 1.86 Å 的键，
+# 并把这三个 Al 从表面拉起来（这是 Al(111)-O 的实测行为，不是 bug）。
+#
+# 用法（在仓库根目录；test-host 是占位平台名，换成你的平台）：
+#   $A plan   examples/Al111_O_adsorption.yaml --explain
+#   $A submit examples/Al111_O_adsorption.yaml --yes
+#   $A status --poll ; $A fetch
+#   # 气相参考要单独算（本配方的配方不含"分子在盒子里"的步骤）：
+#   #   O₂ 三重态（ISPIN=2、MAGMOM=2 2）与单个 O 原子，10 Å 盒子、Γ 点、EDIFF=1e-5
+#   $A adsorption --slab run:<板层>@static_slab --total run:<吸附>@static_ads \
+#                 -r O2=<O2 作业目录> -r O=<O 原子作业目录>
+#
+# 为什么静态步才是吸附能的来源：弛豫步的 EDIFF=1e-5 是离子步之间的 SCF 精度，
+# 而吸附能要的是同一把尺子上的三个总能量——两个 1e-6 的静态单点 + 同精度的气相参考。
+project: P3_08_Al111_O_adsorption
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/Al111_O_fcc.POSCAR
+  properties:
+    dimensionality: 2D
+    metallicity: metal
+    magnetic: false
+    magnetic_order: NM
+
+calculations:
+  - type: catalysis
+    properties: [adsorption_energy]
+
+platform: local

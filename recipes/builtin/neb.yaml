@@ -1,0 +1,189 @@
+# 配方：NEB 过渡态（neb）—— 设计文档 §5「催化/反应」行（P3-08）
+#
+# 物理解法：
+#   初末态各弛豫到力收敛 → 从两端插值出若干镜像（IDPP，见 `assayer neb --write`）
+#   → NEB 把镜像串成一条带：每个镜像收到的力 = 真实力 −(F·τ)τ + 弹簧力·τ
+#   → 鞍点能量 − 初态能量 = 活化能 E_a；末态 − 初态 = 反应能 ΔE。
+#
+# ⚠️ 这份配方对应的是 **VASP 原生 NEB**（源码里的 chain.F，靠 IMAGES/SPRING 打开），
+#    不是 VTST 补丁：
+#   * 有 IMAGES（镜像数）、SPRING（弹簧常数）、原生阻尼动力学（IBRION=3 + POTIM）；
+#   * **没有爬坡像**（LCLIMB 是 VTST 的标签，这份二进制里连字符串都没有，写进 INCAR
+#     会被静默忽略）——所以鞍点位置只能靠加密镜像数逼近；
+#   * IBRION=3 的路**不印 "reached required accuracy"**、也没有力判据、不会自己停：
+#     NSW 是唯一上限，收敛要事后按力判（本仓库的判据是最大原子力 ≤ 0.05 eV/Å）。
+#
+# ⚠️ 结构渲染的边界：planner 的一次渲染只产出一个 POSCAR，而 NEB 要 00…0(N+1)
+#    一整个目录树。所以这个步骤的**镜像几何不由 `assayer plan` 生成**，而是：
+#        assayer neb --from <初态作业> --to <末态作业> --images 5 --write <目录>
+#    它把 IDPP 插值出来的镜像与 INCAR/KPOINTS 一起落盘（IMAGES 也在这个 INCAR 里）。
+#    planner 侧只负责"要跑哪两个端点弛豫、用什么设置"。
+schema: assayer.recipe/1
+
+id: neb
+version: 1.0.0
+calculation_type: catalysis
+description: >-
+  反应路径与活化能：两个端点各自弛豫 + 原生 NEB（IMAGES 个镜像串成一条带，
+  阻尼动力学 IBRION=3 + POTIM）。默认开 D3(BJ) 色散校正；镜像几何用
+  `assayer neb --write` 从两个端点做 IDPP 插值生成。
+provides:
+  - activation_energy
+  - neb_barrier
+  - reaction_energy
+  - transition_state
+  - forces
+  - total_energy
+accuracy: accurate
+method: GGA
+
+method_bias:
+  LDA: -10
+  GGA: 0
+  GGA+U: 15
+  meta-GGA: 20
+  hybrid: 30
+
+applicability:
+  dimensionality: [3D, 2D, 1D, 0D]
+  metallicity: [metal, semiconductor, insulator]
+  magnetic_order: [NM, FM, AFM, FiM, para]
+  engine: [vasp]
+  requires_prerequisite: []
+
+modifiers:
+  - when:
+      contains_f: true
+    set: { lda_u: true, ldauu: auto, ldaul: auto, lmaxmix: 6 }
+    reason: "含 f 电子：4f 的局域化直接决定反应路径与势垒，不加 +U 的活化能偏差可达 0.3 eV 以上"
+
+  - when:
+      metallicity: metal
+    set: { ismear: 1, sigma: 0.1 }
+    reason: "金属表面：每个镜像都是一次独立 SCF，展宽方式必须在所有镜像间一致（否则路径上会出现假的能量台阶）"
+
+  - when:
+      dimensionality: 2D
+    set: { vacuum_thickness: 15.0, dipole_correction: true }
+    reason: "板层模型：真空层 ≥15 Å + 偶极修正；初末态若偶极不同，不做修正会让路径两端的能量零点不同"
+
+  - when:
+      vdw_dominated: true
+    set: { ivdw: 11, dispersion: D3 }
+    reason: "vdW 主导体系：加 D3(BJ)；吸附质沿路径移动时色散贡献会变，必须自洽包含在力里"
+
+  - when:
+      num_sites: ">60"
+    set: { lreal: true, algo: Fast }
+    reason: "多镜像 × 大板层：实空间投影 + Fast 算法，否则每个镜像的 SCF 成本不可控"
+
+depends_on:
+  - recipe: structure_optimization
+    outputs: [CONTCAR]
+    pass_to: { poscar: CONTCAR }
+
+engines:
+  vasp:
+    functional: PBE
+    fingerprint_keys: [functional, ENCUT, KPOINTS_density, LDAU, POTCAR_hash, IVDW, IMAGES, SPRING]
+    steps:
+      - name: relax_initial
+        description: 初态弛豫（ISIF=2）：端点必须是极小，否则"活化能"里混着端点没弛豫完的落差
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-5
+          NELM: 200
+          IBRION: 2
+          ISIF: 2
+          NSW: 300
+          EDIFFG: -0.02
+          ISYM: 2
+          IVDW: 11
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 48
+
+      - name: relax_final
+        description: 末态弛豫（ISIF=2）：与初态同一套设置，两个端点的能量才可比
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-5
+          NELM: 200
+          IBRION: 2
+          ISIF: 2
+          NSW: 300
+          EDIFFG: -0.02
+          ISYM: 2
+          IVDW: 11
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 48
+
+      - name: neb_band
+        description: >-
+          原生 NEB：IMAGES 个镜像各跑一次 SCF，力沿路径切向投影后与弹簧力叠加；
+          IBRIOn=3 + POTIM 是阻尼动力学（quench），NSW 是唯一上限
+        depends_on_step: relax_initial
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-5
+          NELM: 200
+          # 原生 NEB 的组合：IBRION=3（阻尼动力学）+ POTIM（步长），不是 VTST 的 IOPT=7
+          IBRION: 3
+          POTIM: 0.2
+          # 镜像数：真正落盘时由 `assayer neb --write` 写进 INCAR
+          IMAGES: 4
+          # 负值 = 经典 NEB（力沿切向投影）；0 = hyper-NEB；正值 = 纯弹性带
+          SPRING: -5
+          NSW: 60
+          # 镜像路径天然破坏对称性：关掉对称化，力的方向信息才不会被抹掉
+          ISYM: 0
+          IVDW: 11
+          LWAVE: false
+          LCHARG: false
+          NCORE: 2
+        kpoints:
+          scheme: auto_density
+          density: 48
+
+validation:
+  - check: scf_converged
+    message: "任一镜像的 SCF 未收敛都会让路径出现假的力不平衡，鞍点位置随之漂移"
+  - check: neb_forces_below
+    value: 0.05
+    severity: warning
+    message: "原生 NEB 没有力判据（IBRION=3 不印 reached required accuracy）⇒ 收敛只能事后按最大原子力判；`assayer neb --force-limit` 默认就是 0.05 eV/Å"
+  - check: neb_barrier_positive
+    severity: error
+    message: "活化能必须 ≥0（鞍点能量不低于初态）；为负通常说明端点没弛豫到极小或镜像数太少"
+  - check: neb_barrier_image_convergence
+    value: 0.05
+    severity: warning
+    message: "两套镜像数的活化能之差应 ≤0.05 eV；差得更多说明鞍点位置没收敛，需要加密镜像"
+
+parsers: [outcar_vasp]
+
+resource_profile:
+  cores_per_node: 32
+  cores_min: 8
+  # NEB 的每个镜像是一次独立 SCF，且**秩数必须 ≥ 镜像数**（每个镜像占一个 rank 组）
+  nodes_per_100_atoms: 2
+  walltime_hours_per_100_atoms: 48
+  memory_gb_per_node: 128
+  license_tokens: 4
+
+notes:
+  - "镜像数必须 ≤ MPI 秩数：实测 IMAGES=2 配 mpirun -np 1 时**只有 01 被算**，02 的 POSCAR 连读都没读（NEB 块里 'left and right image 0.120000 11.922231' 就是这个 bug 的指纹）。`assayer neb` 落盘时会拒绝 IMAGES > 请求的镜像目录数，提交侧请按每个镜像 ≥1 秩分配"
+  - "端点没有 OUTCAR：原生 NEB 固定端点、只读它们的 POSCAR。端点能量来自各自的弛豫作业，判活化能时要给 `assayer neb --initial <初态作业> --final <末态作业>`"
+  - "能量只在各镜像自己的 OUTCAR 里（顶层没有 OUTCAR），而且 NEB 块里的 'energy of chain' 在 SPRING≤0 时恒为 0：镜像能量取每目录的 free energy TOTEN"
+  - "没有爬坡像（climbing image）：这份二进制不含 VTST 的 LCLIMB（写了会被静默忽略）。鞍点位置只能靠加密镜像数逼近，`assayer neb` 会用两套镜像数的活化能极差（门限 0.05 eV）判这一条"
+  - "吸附能/活化能只是势能面上的量：与实验速率比较还需要零点能与熵（NEB 的势垒通常要加 ZPE 修正 0.05–0.15 eV）"

@@ -1,0 +1,43 @@
+# 示例计算请求：Al(111) 上 O 从 hcp hollow 跳到 fcc hollow 的 NEB 过渡态（P3-08）
+#
+# 两个端点是同一体系的两种吸附位（只差 O 的面内位置，相距 1.63 Å）：
+#   Al111_O_hcp.POSCAR —— 初态（亚稳，实测比 fcc 高 0.388 eV）
+#   Al111_O_fcc.POSCAR —— 末态（稳态；fcc hollow 的正下方是第 3 层 Al）
+# 底面两层固定，所以整条路径上板层骨架不动，只有 O 与表层三个 Al 在动。
+#
+# 位点定义（写反过一次，别再写反）：**fcc hollow 正下方是第 3 层原子**、
+# **hcp hollow 正下方是第 2 层原子**；ASE 的 add_adsorbate(..., 'fcc'/'hcp') 同此口径。
+#
+# 用法（在仓库根目录；test-host 是占位平台名，换成你的平台）：
+#   # 1) 两个端点各自弛豫（neb 配方的 relax_initial / relax_final）
+#   $A plan   examples/Al111_O_neb.yaml --explain
+#   $A submit examples/Al111_O_neb.yaml --yes ; $A status --poll ; $A fetch
+#
+#   # 2) 从弛豫好的两端生成镜像（IDPP 插值，写 00…0(N+1) 一整个目录树）
+#   $A neb --from <初态作业目录> --to <末态作业目录> --images 3 \
+#          --write neb3 --kpoints "4 4 1" --potcar <POTCAR>
+#
+#   # 3) 跑 NEB（秩数必须 ≥ 镜像数，每个镜像一个 rank 组）
+#   mpirun -np 30 vasp_std
+#
+#   # 4) 判活化能：端点能量来自步骤 1 的两个弛豫作业
+#   $A neb dir:neb3 --initial <初态作业目录> --final <末态作业目录> --plot neb.png
+#
+# 判据：最大原子力 ≤0.05 eV/Å 才算收敛；两套镜像数的活化能之差应 ≤0.05 eV
+# （原生 NEB 没有爬坡像，鞍点只能靠加密镜像逼近）。
+project: P3_08_Al111_O_neb
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/Al111_O_hcp.POSCAR
+  properties:
+    dimensionality: 2D
+    metallicity: metal
+    magnetic: false
+    magnetic_order: NM
+
+calculations:
+  - type: catalysis
+    properties: [activation_energy]
+
+platform: local

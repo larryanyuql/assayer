@@ -1,0 +1,29 @@
+# 批量入口示例（P4-01/P4-02/P4-03）：结构文件 → 请求列表 → 逐条规划 → 按配额提交 → 汇总看板
+#
+# 用法（在仓库根目录下）：
+#   assayer batch expand examples/batch_si.yaml                 # 打印请求列表
+#   assayer batch expand examples/batch_si.yaml --out /tmp/x.json
+#   assayer batch plan   examples/batch_si.yaml                 # 逐条规划 + 写批次清单（不提交）
+#   assayer batch run    examples/batch_si.yaml --dry-run       # 只规划+渲染，不连远端
+#   assayer batch run    examples/batch_si.yaml --max-parallel 2 --yes
+#   assayer batch run    examples/batch_si.yaml --yes --wait    # 配额满了就轮询等槽位
+#   assayer results      --batch <batch run --manifest 写出的清单.json>   # 看板（P4-03）
+#   assayer export       --batch <同上> --format csv -o summary.csv      # 汇总表（一行一条结果）
+#
+# 说明：
+#   * materials 支持 glob / 目录 / 列表；相对路径按**本文件所在目录**解析。
+#   * 结构指纹相同的材料默认去重（--keep-duplicates 可保留）。
+#   * policy 在 batch plan 里**只登记**（清单 enforced: false，并给出将被使用的配额）；
+#     真正执行的是 batch run：
+#       - max_parallel_jobs：本批次"同时在飞的作业数"上限。只能**收紧**平台配额
+#         （平台是机器事实），要放宽用 --max-parallel；本文件是 4，而 local 平台是 1，
+#         所以本地跑会看到"被平台上限 1 收紧"的提示。
+#       - on_error: continue（默认，单条失败继续下一条）/ stop（失败后不再提交后续）。
+#   * 重跑同一批次不会重复提交：run_id 由批次 id + 条目 id + 请求指纹确定。
+batch:
+  materials: ../tests/fixtures/structures/Si*.POSCAR
+  template: ./batch_template_relax.yaml
+  platform: local
+  policy:
+    max_parallel_jobs: 4
+    on_error: continue

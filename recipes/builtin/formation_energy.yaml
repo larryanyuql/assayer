@@ -1,0 +1,190 @@
+# 配方：形成能（formation_energy）—— 设计文档 §5「稳定性评估」行（任务 P1-08）
+#
+# 物理解法：先把目标相**彻底弛豫**（离子 + 晶胞，原子位置与体积都要），再做一次
+# 高精度静态总能，供 E_f = E(相) − Σ x_i·μ_i 相减。
+#
+# 三条铁律（写在这里而不是代码里，因为它们都是物理选择）：
+#   1. 参考相（元素基态 / 竞争相）必须用**同一泛函、同一 ENCUT、同一 k 点密度**；
+#      混用会让十分之几 eV 的误差直接进入形成能。
+#   2. +U 的 U 值必须**对所有相一致**；只给氧化物加 U 而金属参考相不加，差值里
+#      会带一个纯人为的偏移。
+#   3. 静态步的 EDIFF 要比弛豫更紧（1E-7），因为形成能是两个大数之差。
+schema: assayer.recipe/1
+
+id: formation_energy
+version: 1.0.0
+calculation_type: stability
+description: >-
+  形成能：目标相全弛豫（ISIF=3）+ 高精度静态总能，产出可直接与元素/竞争相参考
+  总能相减的总能、体积与力。含 f 电子自动加 +U；金属/半导体分别用合适的展宽。
+provides:
+  - formation_energy
+  - total_energy
+  - forces
+  - relaxed_structure
+accuracy: accurate
+method: GGA
+
+method_bias:
+  LDA: -10
+  GGA: 0
+  GGA+U: 15
+  meta-GGA: 20
+  hybrid: 30
+
+applicability:
+  dimensionality: [3D, 2D, 1D, 0D]
+  metallicity: [metal, semiconductor, insulator]
+  magnetic_order: [NM, FM, AFM, FiM, para]
+  engine: [vasp]
+  requires_prerequisite: []
+  # 本配方是"完整晶体"的相总能。声明了 charge_state 的体系是缺陷超胞（其总能要
+  # 经过势能对齐/电荷修正才有物理意义），必须走 defect_neutral / defect_charged，
+  # 否则会拿一个"带电超胞的裸总能"去和元素基态相减——错得看不出来。
+  conditions:
+    charge_state_declared: false
+
+modifiers:
+  - when:
+      contains_f: true
+    set: { lda_u: true, ldauu: auto, ldaul: auto, lmaxmix: 6 }
+    reason: "含 f 电子：4f/5f 的强关联误差会同时改变晶格常数与总能，不加 +U 的形成能带系统偏移（且各相不一致）"
+
+  - when:
+      contains_heavy: true
+    set: { lasph: true, lreal: false }
+    reason: "含重元素：全势球修正（LASPH）对总能与应力都有可见影响，必须开启"
+
+  - when:
+      metallicity: metal
+    set: { ismear: -5, sigma: 0.05 }
+    reason: "金属参考相：四面体法（ISMEAR=-5，带 Blöchl 修正）给出正确的费米面占据，避免总能被人为压低"
+
+  - when:
+      metallicity: [semiconductor, insulator]
+    set: { ismear: 0, sigma: 0.05 }
+    reason: "半导体/绝缘体：高斯展宽（ISMEAR=0）避免四面体法在 k 点不足时报错"
+
+  - when:
+      band_gap_ev: ">3.0"
+    set: { ismear: 0, sigma: 0.03 }
+    reason: "宽带隙：减小展宽稳定 SCF；GGA 会低估其带隙，但形成能主要由总能差决定，影响可控"
+
+  - when:
+      dimensionality: 2D
+    set: { vacuum_thickness: 15.0, dipole_correction: true, lvtot: true }
+    reason: "二维体系：真空层 ≥15 Å 并开偶极修正，否则镜像相互作用会虚增结合、把形成能算低"
+
+  - when:
+      vdw_dominated: true
+    set: { ivdw: 11, dispersion: D3 }
+    reason: "vdW 主导体系：加 D3(BJ) 校正；层状相若不加色散校正，其形成能会系统性偏高（层间距被高估）"
+
+  - when:
+      num_sites: ">100"
+    set: { lreal: true, algo: Fast }
+    reason: "大体系（>100 原子）：实空间投影 + Fast 算法，否则 SCF 内存与耗时不可控"
+
+depends_on:
+  - recipe: structure_optimization
+    outputs: [CONTCAR, CHGCAR]
+    pass_to: { poscar: CONTCAR, chgcar: CHGCAR }
+
+engines:
+  vasp:
+    functional: PBE
+    fingerprint_keys: [functional, ENCUT, KPOINTS_density, LDAU, POTCAR_hash, ISIF, EDIFFG]
+    steps:
+      - name: relax_ions
+        description: 离子弛豫（固定晶胞）：先拿到合理构型，避免直接 ISIF=3 振荡
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-6
+          NELM: 160
+          IBRION: 2
+          ISIF: 2
+          NSW: 200
+          # 形成能对残余应力不敏感、但对能量敏感：力判据收到 0.005 eV/Å
+          EDIFFG: -0.005
+          ISYM: 2
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 48
+
+      - name: relax_cell
+        description: 放开晶胞与形状（ISIF=3）：晶格常数误差会线性进入形成能
+        depends_on_step: relax_ions
+        restart_from: { poscar: CONTCAR, wavecar: WAVECAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-6
+          NELM: 160
+          IBRION: 2
+          ISIF: 3
+          NSW: 200
+          EDIFFG: -0.005
+          ISYM: 2
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 48
+
+      - name: static
+        description: 高精度静态总能（ISIF=2、NSW=0）：这是进入形成能公式的那个数
+        depends_on_step: relax_cell
+        restart_from: { poscar: CONTCAR, chgcar: CHGCAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          # 形成能是两个大数之差：电子步判据比弛豫紧一个量级
+          EDIFF: 1.0E-7
+          NELM: 200
+          ALGO: Normal
+          ICHARG: 1
+          IBRION: -1
+          NSW: 0
+          ISYM: 2
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 60
+
+validation:
+  - check: scf_converged
+    message: "静态步 SCF 未收敛时总能不可用，形成能会出现几十 meV/atom 的漂移"
+  - check: ionic_converged
+    value: 0.005
+    tolerance: 0.005
+    severity: warning
+    message: "弛豫未到 5 meV/Å 时晶格常数仍有偏差，形成能随之偏离"
+  - check: forces_below
+    value: 0.01
+    severity: warning
+  - check: formation_energy_vs_reference
+    tolerance: 0.05
+    severity: warning
+    message: "与参考形成能相差 >50 meV/atom：先核对参考相的泛函/ENCUT/k 密度与 +U 是否与本相一致，再怀疑物理"
+
+parsers: [outcar_vasp]
+
+resource_profile:
+  cores_per_node: 32
+  cores_min: 8
+  nodes_per_100_atoms: 1
+  walltime_hours_per_100_atoms: 16
+  memory_gb_per_node: 128
+
+notes:
+  - "本配方只算**一个相**的总能；形成能需要把它与所有元素基态（及竞争相）用完全相同的设置各算一次，再做线性组合"
+  - "化学势 μ_i 取元素基态**最稳定相**的总能（除以原子数）；选错参考相（例如用 fcc 而不是 bcc 的 Fe）会带来几十 meV/atom 的系统误差"
+  - "＋U 的 U 值必须覆盖所有相：只给氧化物加 U、参考金属不加 U，是最常见的形成能系统偏移来源"
+  - "VASP 总能的绝对零点无物理意义，只有同一个 POTCAR/ENCUT 下的**差值**有意义；POTCAR 变了必须全部重算"

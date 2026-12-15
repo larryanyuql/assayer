@@ -1,0 +1,95 @@
+# 平台：qe_local —— 用 **QE（pw.x）** 跑本机/直连（无调度器）
+#
+# 这份配置的作用是让"换引擎"这件事**可见且可验收**（P5-01）：
+#   assayer plan examples/Si2_relax_qe.yaml --platform qe_local
+#   assayer submit examples/Si2_relax_qe.yaml --platform qe_local --dry-run
+# 它与 local.yaml 只差两处：`engine: qe` 与 `env.executables` 里的逻辑名。
+# 这正是设计文档 §13 承诺的扩展面——**新增引擎只改配置与 engines/**。
+#
+# ⚠️ 这是**内置占位模板**：`connection` 指向本机（localhost），`PSEUDO_ROOT` 是占位路径，
+#    请按你自己的 QE 安装位置修改。真提交请复制成自己的平台配置（写真实主机、QE 的
+#    可执行名与赝势库），再用 `--platform` 指定：
+#      assayer submit examples/Si2_relax_qe.yaml --platform <你的平台名> --yes
+#    下面的 `PSEUDO_ROOT` 是占位值，`plan`/`submit --dry-run` 据此渲染出 `qe.in` 的
+#    `pseudo_dir`；改成你的安装位置后，dry-run 的输入即可与真跑**逐字一致**。
+name: qe_local
+engine: qe
+scheduler: local
+description: QE（pw.x）直跑（无调度器）；本机没有 QE，用于规划/渲染验收
+
+
+connection:
+  host: localhost
+  port: 22
+  user: ""
+  remote_workdir: ./.assayer_runs
+  strict_host_key_checking: false
+
+env:
+  module_purge: false
+  modules: []
+  env_vars:
+    OMP_NUM_THREADS: "1"
+  executables:
+    # 逻辑名 → 真实可执行名。逻辑名由引擎写在运行规范里（JobSpec.executable="qe"）
+    qe: pw.x
+  mpi_launcher: mpirun
+  mpi_flags: ["-np", "{cores}"]
+  POTCAR_ROOT: null
+  # UPF 库根目录：SSSP 1.3.0 PBE-efficiency（103 个 UPF + SHA256SUMS.txt）。
+  # 布局是 `<PSEUDO_ROOT>/<文件名>`，渲染进 qe.in 的 `pseudo_dir`；占位路径按安装位置修改。
+  PSEUDO_ROOT: /opt/qe-7.6/pseudo
+  scratch_dir: null
+
+resources:
+  partitions: [local]
+  default_partition: local
+  cores_per_node: 8
+  nodes_max: 1
+  memory_gb_per_node: 32
+  walltime_max: "08:00:00"
+  max_parallel_jobs: 1
+  max_cost_core_hours: 200
+
+retry:
+  # QE 适配器**没有**实现断点续算（见 engines/plugins/qe/adapter.py 模块文档）：
+  # 恢复路径一律降级为全新计算，所以 max_resume_attempts 实际不生效。
+  max_retries: 3
+  max_resume_attempts: 3
+  max_preemption_resumes: 20
+
+preferences:
+  default_functional: PBE
+  # 以下三个 ecut* 键是 **QE 侧**的截断能口径（Ry），与 VASP 的 ENCUT（eV）不同名不同值：
+  #   ecutwfc = max(ecutwfc_min, ceil(ecutwfc_factor × 赝势索引推荐值))
+  #   ecutrho = ceil(ecutwfc × ecutrho_ratio)（索引给了推荐值时会取更大的比例）
+  kpoint_density: 40
+  kpoint_density_line: 60
+  extra:
+    ecutwfc_factor: 1.2
+    ecutwfc_min: 40.0
+    ecutrho_ratio: 8.0
+  # +U 的 U_eff 表（eV）：与 VASP 共用同一份数值，引擎负责换成 Ry。
+  hubbard_u_table:
+    V: 3.1
+    Cr: 3.7
+    Mn: 3.9
+    Fe: 4.0
+    Co: 3.3
+    Ni: 6.2
+    Cu: 4.0
+    Mo: 4.38
+    W: 6.2
+    Ce: 4.5
+    Pr: 4.5
+    Nd: 4.5
+    Sm: 4.5
+    Eu: 4.5
+    Gd: 5.0
+    Tb: 5.0
+    Dy: 5.0
+    Ho: 5.0
+    Er: 5.0
+    Tm: 5.0
+    Yb: 5.0
+    U: 4.0

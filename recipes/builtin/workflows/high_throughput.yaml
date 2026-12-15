@@ -1,0 +1,61 @@
+# 工作流：高通量分级筛选（high_throughput）—— P4-04
+#
+# 物理解法依据：设计文档 §5 映射表「高通量筛选」行 —— 默认泛函「分级：先 GGA 粗筛」，
+# 关键参数/前置「降级参数 + 分级筛选」，主要陷阱「**粗筛参数未做验证直接写库**」。
+#
+# 这条陷阱决定了本文件的结构：粗筛只负责**淘汰**，它的数字不当作结果用。所以
+#   * 降级参数写在阶段自己的 options 里（可审查、可 diff、进参数解析轨迹）；
+#   * 只有通过筛选的材料才用**生产配方默认参数**、从粗筛 CONTCAR 起步重算；
+#   * 每个材料走到哪一步、被哪条规则筛掉，逐条记进工作流报告（`workflow run -o`）。
+#
+# 放在 recipes/builtin/workflows/ 是有意的：它属于配方库（声明式、可被用户层覆盖），
+# 但不是配方（没有 engines/provides）—— `recipes list` 看不到它，`workflow list` 看得到。
+schema: assayer.workflow/1
+
+id: high_throughput
+version: 1.0.0
+description: >-
+  先 GGA 粗筛再升级：粗筛阶段用宽松收敛（EDIFF 1E-4 / EDIFFG -0.05 / k 密度 20 Å⁻¹）
+  把整批材料各弛豫一遍，只让「有收敛结果且最大受力 ≤ 0.1 eV/Å」的材料用生产精度
+  （EDIFF 1E-6 / EDIFFG -0.01 / k 密度 40 Å⁻¹）从粗筛构型继续；被筛掉的材料不升级，
+  理由逐条记进报告。
+
+stages:
+  - id: coarse
+    description: GGA 粗筛 —— 只放宽收敛判据与 k 网格，ENCUT 保持配方默认（1.3×ENMAX）
+    input: original
+    calculations:
+      - type: structure_optimization
+        policy: {accuracy: fast}
+        options:
+          # 两条降级项：电子步收敛 1E-4（生产 1E-6）、离子步 -0.05（生产 -0.01），
+          # k 密度 20（生产 40）、NSW 60（生产 200）。
+          # ENCUT **不动**：截断能差 1.3 倍会系统性压低总能，粗筛与升级的能量就不能比了；
+          # 粗筛要省的是 SCF/离子步数与 k 点数，不是截断能。
+          EDIFF: 1.0E-4
+          EDIFFG: -0.05
+          NSW: 60
+          kpoints_density: 20
+    screen:
+      # 结果库里只有收敛结果（converged=false 不入库，全局判据 4），所以"有没有结果"
+      # 已经包含了收敛判定；这里再要求结果里必须有能量与受力——拿不到受力就不许说
+      # "通过"（缺证据就拒绝判定）。
+      require: [energy_ev, max_force_ev_per_ang]
+      max_force_ev_per_ang: 0.1
+      # band_gap_ev 不写：本工作流的粗筛只做弛豫、不产带隙。写了只会得到
+      # "结果里没有带隙"的拒绝——那正是缺证据就拒绝，但在这里没有信息量。
+
+  - id: upgrade
+    description: 升级 —— 生产精度结构优化，从粗筛 CONTCAR 起步
+    input: previous
+    calculations:
+      - type: structure_optimization
+        policy: {accuracy: accurate}
+        # 不给 options：升级意味着回到配方自己的参数（EDIFF 1E-6 / EDIFFG -0.01 /
+        # k 密度 40 / NSW 200）。"升级策略正确"在这里就是"粗筛写的降级项一个都不延续"，
+        # 参数在报告与 `workflow plan` 里逐项可核对。
+
+notes:
+  - "粗筛的 0.1 eV/Å 是**筛选门槛**，不是收敛判据（粗筛自己的 EDIFFG 是 -0.05）：先卡一个宽判据拿到构型，再筛掉没意义的"
+  - "升级阶段的几何来自粗筛 CONTCAR，磁矩/金属性/vdW 等仍按批次声明的材料性质——CONTCAR 不携带磁矩"
+  - "粗筛阶段的结果留在结果库里（带粗筛的 recipe 与解析后参数），但对外汇报的结论一律取升级阶段；看板里两者的区别就是解析后参数（`results --all` 能看到 EDIFF/k 网格）"

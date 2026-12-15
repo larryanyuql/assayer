@@ -1,0 +1,32 @@
+# 示例计算请求：2 原子 Si 的有效质量（P3-07 真实算例入口）
+#
+# 用法（在仓库根目录；test-host 是占位平台名，换成你的平台）：
+#   $A plan   examples/Si2_effective_mass.yaml --platform test-host --explain
+#   $A submit examples/Si2_effective_mass.yaml --platform test-host --dry-run
+#   $A submit examples/Si2_effective_mass.yaml --platform test-host --yes
+#   $A status --poll ; $A fetch
+#   $A transport run:<run_id>@band_patch --edge electron --radius 0.06 --plot effmass.png
+#
+# 三步各管一件事，别把它们看成"多跑两遍"：
+#   scf_dense   —— 高密度自洽基态（CHGCAR 给后面两步用）
+#   band_fine   —— 沿高对称路径的细密能带（定位带边、给带隙与直接性）
+#   band_patch  —— 以 0.85 Γ→X 为中心的笛卡尔球（**三维**采样，才有横质量）
+project: Si2_effective_mass
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/Si2.POSCAR
+  properties:
+    dimensionality: 3D
+    metallicity: semiconductor
+    magnetic: false
+    magnetic_order: NM
+    band_gap_ev: 1.17
+    # 带边位置：Si 的导带底在 Δ 线上（0.85 Γ→X）。配方里的 center_point/
+    # center_fraction 就是照这两个性质渲染 KPOINTS 的
+    band_edge_kpoint: [0.425, 0.0, 0.425]
+
+calculations:
+  - type: transport
+    properties: [effective_mass]
+platform: local

@@ -1,0 +1,55 @@
+# 高通量批量示例（P4-05）：10 个化学体系 × 10 个等轴应变 = 100 个结构
+#
+# 结构文件在同目录下的 structures/high_throughput_100/，由那里的 generate.py 生成
+# （只用标准库、确定性、重复运行逐字节相同）：
+#
+#   .\.venv\Scripts\python.exe examples\structures\high_throughput_100\generate.py
+#
+# 每条 materials 是一项 glob（相对路径按**本文件所在目录**解析，所以是 ./structures/...）：
+# 10 个化学体系各 10 个应变点（strain/1000 = 0.975…1.020，即 ±2.5% 等轴应变，步长 0.5%）。
+# properties 声明金属性——它决定 ISMEAR/SIGMA 与泛函阶梯，也决定筛选阶段怎么判：
+#   semiconductor：si / sic / alp（金刚石、闪锌矿）
+#   insulator：    c / bn / mgo / lif / nacl / mgs（金刚石、闪锌矿、岩盐）
+#   metal：        al（fcc 单原子）
+#
+# 两条命令：
+#
+#   assayer workflow plan examples/batch_high_throughput_100.yaml
+#       → 逐条规划第一阶段（100 条材料），并把粗筛参数与升级阶段的参数并排摊开
+#         （不提交、不连远端；--report 可以把报告落盘成 JSON）
+#   assayer workflow run  examples/batch_high_throughput_100.yaml --yes --wait --max-parallel 4
+#       → 粗筛跑完 → 按 screen 判定 → 通过的材料升级 → 写工作流报告
+#
+# 规模提示：100 条约 400 个作业（每条材料两个阶段，各自的结构优化 DAG），
+# 建议用 --max-parallel 4 控制同时在飞的作业数。
+#
+# 阶段与筛选规则在 ../recipes/builtin/workflows/high_throughput.yaml；
+# platform 写 test-host（占位平台名，换成你的平台）——**plan 不连远端**，run 才需要它在线；
+# 想在本机试跑就 --platform local。
+batch:
+  materials:
+    - path: ./structures/high_throughput_100/si-*.POSCAR
+      properties: {metallicity: semiconductor}
+    - path: ./structures/high_throughput_100/c-*.POSCAR
+      properties: {metallicity: insulator}
+    - path: ./structures/high_throughput_100/sic-*.POSCAR
+      properties: {metallicity: semiconductor}
+    - path: ./structures/high_throughput_100/bn-*.POSCAR
+      properties: {metallicity: insulator}
+    - path: ./structures/high_throughput_100/alp-*.POSCAR
+      properties: {metallicity: semiconductor}
+    - path: ./structures/high_throughput_100/mgo-*.POSCAR
+      properties: {metallicity: insulator}
+    - path: ./structures/high_throughput_100/lif-*.POSCAR
+      properties: {metallicity: insulator}
+    - path: ./structures/high_throughput_100/nacl-*.POSCAR
+      properties: {metallicity: insulator}
+    - path: ./structures/high_throughput_100/al-*.POSCAR
+      properties: {metallicity: metal}
+    - path: ./structures/high_throughput_100/mgs-*.POSCAR
+      properties: {metallicity: insulator}
+  workflow: ../recipes/builtin/workflows/high_throughput.yaml
+  platform: local
+  policy:
+    max_parallel_jobs: 2
+    on_error: continue

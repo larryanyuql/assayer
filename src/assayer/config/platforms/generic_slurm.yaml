@@ -1,0 +1,83 @@
+# 平台：generic_slurm —— 通用 SLURM 集群模板（P0-06 的默认渲染目标）
+#
+# 用法：复制成你自己的平台名再改。凭据**绝不写这里**（设计文档 §8.2）：
+#   * 有私钥就写 key_path；有口令走 `assayer doctor` 记录的 keyring 索引名。
+name: generic_slurm
+engine: vasp
+scheduler: slurm
+description: 通用 SLURM 集群模板；P0 阶段的渲染与提交脚本以它为准
+
+connection:
+  host: hpc.example.invalid
+  port: 22
+  user: youruser
+  key_path: ~/.ssh/id_ed25519
+  remote_workdir: ~/assayer_runs
+  connect_timeout: 15
+  keepalive_interval: 30
+  strict_host_key_checking: true
+
+env:
+  module_purge: true
+  modules:
+    - vasp/6.4.2-intelmpi
+  env_vars:
+    OMP_NUM_THREADS: "1"
+    MKL_NUM_THREADS: "1"
+  executables:
+    vasp: vasp_std
+    vasp_gam: vasp_gam
+    vasp_ncl: vasp_ncl
+  mpi_launcher: srun
+  mpi_flags: ["--mpi=pmi2"]
+  POTCAR_ROOT: /opt/vasp/pot
+  scratch_dir: /scratch/$USER
+  source_scripts: []
+
+resources:
+  partitions: [compute, debug]
+  default_partition: compute
+  cores_per_node: 32
+  nodes_max: 8
+  memory_gb_per_node: 128
+  walltime_max: "24:00:00"
+  max_parallel_jobs: 8
+  max_cost_core_hours: 20000
+  license_tokens: 16
+
+retry:
+  # P2-03 配额：非抢占失败的自动重试 / 就地续算上限 / 抢占重排安全阀。
+  # 抢占重排只耗 max_preemption_resumes，不占 max_retries（设计文档 §6「抢占处理」）。
+  max_retries: 3
+  max_resume_attempts: 3
+  max_preemption_resumes: 20
+
+preferences:
+  default_functional: PBE
+  encut_factor: 1.3
+  encut_min: 400
+  kpoint_density: 40
+  kpoint_density_line: 60
+  hubbard_u_table:
+    V: 3.1
+    Cr: 3.7
+    Mn: 3.9
+    Fe: 4.0
+    Co: 3.3
+    Ni: 6.2
+    Cu: 4.0
+    Mo: 4.38
+    W: 6.2
+    Ce: 4.5
+    Pr: 4.5
+    Nd: 4.5
+    Sm: 4.5
+    Eu: 4.5
+    Gd: 5.0
+    Tb: 5.0
+    Dy: 5.0
+    Ho: 5.0
+    Er: 5.0
+    Tm: 5.0
+    Yb: 5.0
+    U: 4.0

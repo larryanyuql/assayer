@@ -1,0 +1,56 @@
+# assayer 内置默认值（优先级最低的一层，见设计文档 §10.1）
+# 上层覆盖顺序：CLI/环境变量 > $PROJECT/.assayer/config/ > ~/.assayer/config/ > 本文件
+schema: assayer.defaults/1
+
+engine:
+  name: vasp
+  # 引擎二进制名按平台 env.executables 覆盖；这里是通用回退
+  executable: vasp_std
+  # ENCUT 规则：ENCUT = max(encut_min, encut_factor × ENMAX)
+  encut_factor: 1.3
+  encut_min: 400
+
+kpoints:
+  # 密度单位：每 Å⁻¹（与设计文档 §3.4 kpoint_density 校验器一致）
+  density_bulk: 40
+  density_slab: 60
+  density_line: 60
+  gamma_only_max_length: 8.0   # 三个方向都短于此值时提示 Γ-only
+
+scf:
+  ediff: 1.0e-6
+  ediffg: -0.01
+  nelm: 120
+  algo: Normal
+  lreal: Auto
+  ismear_metal: -5
+  ismear_insulator: 0
+  sigma_metal: 0.05
+  lwave: false
+  lcharg: true
+
+pseudopotential:
+  # 只维护索引与哈希；真实 POTCAR 从 POTCAR_ROOT 读（VASP 许可证约束）
+  default_family: PAW_PBE
+  gw_family: PAW_PBE_54_GW
+  # ENMAX 索引文件（元素 → eV），由 assayer 侧的索引维护，不必读真实 POTCAR
+  enmax_index: enmax_index.yaml
+
+pathway:
+  # 两级 .assayer 目录（设计文档 §10.1）
+  user_home_env: ASSAYER_HOME
+  cache_subdir: cache
+  config_subdir: config
+  audit_file: audit.log
+
+convergence:
+  # 三源交叉判定（全局判据 3）
+  require_sources: [scheduler, exit_code, outcar]
+  outcar_convergence_markers:
+    - "reached required accuracy"
+  outcar_force_marker: "FORCES: max atom, RMS"
+  failure_markers:
+    - "Error EDDDAV"
+    - "ZBRENT: fatal error"
+    - "VERY BAD NEWS"
+    - "LAPACK: Routine ZPOTRF failed"

@@ -1,0 +1,112 @@
+ vasp.6.5.0 16Dec24 (build Dec 11 2025 13:43:48) complex                         
+ executed on             LinuxGNU date 2026.10.01  13:34:22
+ running   32 mpi-ranks, with    1 threads/rank, on    1 nodes
+ distrk:  each k-point on   32 cores,    1 groups
+ distr:  one band on NCORE=   8 cores,    4 groups
+
+
+--------------------------------------------------------------------------------------------------------
+
+
+ INCAR:
+   PREC = Accurate
+   ENCUT = 400
+   NELM = 120
+   LWAVE = .FALSE.
+   LCHARG = .TRUE.
+   ISYM = 2
+   NCORE = 8
+   ISMEAR = 0
+   SIGMA = 0.05
+   ISPIN = 1
+   NBANDS = 12
+   IBRION = 2
+   ISIF = 2
+   NSW = 200
+
+ POTCAR:    PAW_PBE Si 05Jan2001                  
+ POTCAR:    PAW_PBE Si 05Jan2001                  
+   SHA256 =  79d9987ad8750f624c4d6acb2a16d13abf6a777132adc04dc6c8399be72b42bb Si/POTCAR             
+   COPYR  = (c) Copyright 05Jan2001 Georg Kresse                                                    
+
+ VOLUME and BASIS-vectors are now :
+ -----------------------------------------------------------------------------
+  energy-cutoff  :      400.00
+  volume of cell :       40.03
+      direct lattice vectors                 reciprocal lattice vectors
+     0.000000000  2.715000000  2.715000000    -0.184162063  0.184162063  0.184162063
+     2.715000000  0.000000000  2.715000000     0.184162063 -0.184162063  0.184162063
+     2.715000000  2.715000000  0.000000000     0.184162063  0.184162063 -0.184162063
+
+  length of vectors
+     3.839589822  3.839589822  3.839589822     0.318978049  0.318978049  0.318978049
+
+
+ FORCES acting on ions
+    electron-ion (+dipol)            ewald-force                    non-local-force                 convergence-correction
+ -----------------------------------------------------------------------------------------------
+   0.738E-08 0.738E-08 0.395E-08   -.397E-15 0.138E-15 0.142E-14   -.139E-16 -.347E-16 -.729E-16   -.394E-08 -.394E-08 -.394E-08
+   -.738E-08 -.738E-08 -.395E-08   0.240E-15 0.708E-16 -.131E-14   0.416E-16 0.208E-16 0.625E-16   0.394E-08 0.394E-08 0.394E-08
+ -----------------------------------------------------------------------------------------------
+   0.100E-12 0.306E-13 -.149E-13   -.158E-15 0.208E-15 0.108E-15   0.278E-16 -.139E-16 -.104E-16   -.508E-14 -.239E-14 -.111E-15
+ 
+ 
+ POSITION                                       TOTAL-FORCE (eV/Angst)
+ -----------------------------------------------------------------------------------
+      0.00000      0.00000      0.00000        -0.000000     -0.000000     -0.000000
+      1.35750      1.35750      1.35750         0.000000      0.000000      0.000000
+ -----------------------------------------------------------------------------------
+    total drift:                                0.000000      0.000000     -0.000000
+
+
+--------------------------------------------------------------------------------------------------------
+
+
+
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -10.84437567 eV
+
+  energy  without entropy=      -10.84437567  energy(sigma->0) =      -10.84437567
+ 
+
+
+--------------------------------------------------------------------------------------------------------
+
+
+    POTLOK:  cpu time      0.0075: real time      0.0075
+
+
+--------------------------------------------------------------------------------------------------------
+
+
+
+
+--------------------------------------------------------------------------------------------------------
+
+
+  
+ reached required accuracy - stopping structural energy minimisation
+     LOOP+:  cpu time      4.8101: real time      4.9588
+    4ORBIT:  cpu time      0.0000: real time      0.0000
+
+ total amount of memory used by VASP MPI-rank0    31678. kBytes
+=======================================================================
+
+   base                                    :      30000. kBytes
+   nonl-proj                               :        519. kBytes
+   fftplans                                :        302. kBytes
+   grid                                    :        435. kBytes
+   one-center                              :          3. kBytes
+   wavefun                                 :        419. kBytes
+ 
+  
+  
+ General timing and accounting informations for this job:
+ ========================================================
+  
+                  Total CPU time used (sec):        5.464
+                            User time (sec):        5.400
+                          System time (sec):        0.064
+                         Elapsed time (sec):        5.693
+  

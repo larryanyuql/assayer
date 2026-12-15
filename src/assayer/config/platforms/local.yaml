@@ -1,0 +1,78 @@
+# 平台：local —— 本机直跑（无调度器），用于单测与最小验收
+#
+# 它的存在是为了让 P0 的渲染/规划链路**不依赖任何集群**就能验收：
+#   assayer plan calc.yaml --platform local
+# 提交路径走 scheduler=local（直接 mpirun，不生成 job.slurm）。
+name: local
+engine: vasp
+scheduler: local
+description: 本机直跑（无调度器）；用于开发与单测，不用于真实生产
+
+connection:
+  host: localhost
+  port: 22
+  user: ""
+  remote_workdir: ./.assayer_runs
+  strict_host_key_checking: false
+
+env:
+  module_purge: false
+  modules: []
+  env_vars:
+    OMP_NUM_THREADS: "1"
+  executables:
+    vasp: vasp_std
+  mpi_launcher: mpirun
+  mpi_flags: ["-np", "{cores}"]
+  POTCAR_ROOT: null
+  scratch_dir: null
+
+resources:
+  partitions: [local]
+  default_partition: local
+  cores_per_node: 8
+  nodes_max: 1
+  memory_gb_per_node: 32
+  walltime_max: "08:00:00"
+  max_parallel_jobs: 1
+  max_cost_core_hours: 200
+
+retry:
+  # P2-03 配额。local 没有调度器（不会出现 PREEMPTED），抢占安全阀只是占位；
+  # 失败重试与就地续算上限对本机直跑同样生效（测试留一个短上限更好验证）。
+  max_retries: 3
+  max_resume_attempts: 3
+  max_preemption_resumes: 20
+
+preferences:
+  default_functional: PBE
+  encut_factor: 1.3
+  encut_min: 400
+  kpoint_density: 40
+  kpoint_density_line: 60
+  # +U 的 U_eff 表（数值来自 Materials Project 常用口径；**物理知识不在代码里**）。
+  # 配方写 `ldauu: auto` 时由引擎查这张表填成数字；表里没有的元素取 0，
+  # 校验器 ldau_zero_u_values 会把"全 0"当错误拦下（等于没加 +U）。
+  hubbard_u_table:
+    V: 3.1
+    Cr: 3.7
+    Mn: 3.9
+    Fe: 4.0
+    Co: 3.3
+    Ni: 6.2
+    Cu: 4.0
+    Mo: 4.38
+    W: 6.2
+    Ce: 4.5
+    Pr: 4.5
+    Nd: 4.5
+    Sm: 4.5
+    Eu: 4.5
+    Gd: 5.0
+    Tb: 5.0
+    Dy: 5.0
+    Ho: 5.0
+    Er: 5.0
+    Tm: 5.0
+    Yb: 5.0
+    U: 4.0

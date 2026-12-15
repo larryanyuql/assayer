@@ -1,0 +1,23 @@
+# 对照实验（进 examples）：fcc Al **惯用胞**（4 原子，立方）的弹性常数。
+#
+# 为什么需要这个对照：原胞（菱方 60°，1 原子）上用 IBRION=6 得到 C11=134.6 GPa，
+# 比 PBE 文献（≈110–115）硬 18%，而体积模量（79.6）与文献一致。要么"原胞基矢
+# 与形变方向不匹配"，要么这套设置真的算错了——用惯用胞重算一次就能区分。
+# 立方晶系里惯用胞与原胞**物理等价**，所以两者必须给出一致的 C_ij；不一致
+# 就说明有限差分在某些晶胞取法下不可靠（这本身就是重要发现）。
+project: P3_03_Al4_elastic
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/Al4_cubic.POSCAR
+  properties:
+    dimensionality: 3D
+    metallicity: metal
+    magnetic: false
+    magnetic_order: NM
+
+calculations:
+  - type: mechanical
+    properties: [elastic_constants, bulk_modulus, shear_modulus]
+
+platform: local

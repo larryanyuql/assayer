@@ -1,0 +1,209 @@
+# 配方：吸附能（adsorption）—— 设计文档 §5「催化/反应」行（P3-08）
+#
+# 物理解法：
+#   E_ads = [E(板层+吸附质) − E(板层) − m·E_ref/atom] / n
+#   （n = 吸附质个数、m = 吸附质里的原子数；参考态按**每原子**取，所以一份 O₂ 的
+#    参考既能给单个 O 吸附用，也能给 O₂ 分子吸附用）
+#
+# 三个能量必须用**同一套设置**：
+#   * 同一个胞（同样 a/b/真空层）——基组不一致的误差会直接进吸附能；
+#   * 同 ENCUT、同 EDIFF、同色散校正（IVDW）；
+#   * 板层与吸附构型都要是**弛豫收敛**的能量（或者同一 EDIFF 的静态单点）。
+#   `assayer adsorption` 会把这三条逐项核对，不一致就拒绝判定——实测第一版就栽在
+#   EDIFF 上（弛豫 1e-5、气相参考 1e-6，差 0.1 meV 量级，但规则是"必须一致"）。
+#
+# 为什么两个静态步（static_slab / static_ads）：
+#   弛豫用 EDIFF=1e-5（离子步之间的 SCF 精度），而吸附能要的是同一精度下的总能量差。
+#   两个静态步把 E-板层 与 E-板层+吸附质 都收到 1e-6，气相参考也照这个精度跑，
+#   三项才在同一把尺子上。
+#
+# 为什么无条件开色散校正（IVDW=11 / DFT-D3(BJ)）：
+#   PBE 严重低估分子在表面的吸附能（典型 0.2–0.5 eV）。不开色散校正的吸附能
+#   只能内部自洽、不能与实验比。
+#
+# 参考态的选择本身是误差源（配方 notes 里那条 O₂ 警告）：本仓库的
+# `assayer adsorption -r O2=… -r O=…` 会把两个参考的吸附能并排列出来，
+# 两者之差就是"这份参考态带进来的系统误差"（实测 PBE 的 O₂ 每原子结合能
+# 比实验强 0.8 eV 左右）。
+schema: assayer.recipe/1
+
+id: adsorption
+version: 2.0.0
+calculation_type: catalysis
+description: >-
+  吸附能：板层弛豫 + 吸附构型弛豫 + 两个同精度静态单点（板层、板层+吸附质）。
+  默认开 D3(BJ) 色散校正；板层模型自动补真空层与偶极修正；含 f 电子自动加 +U。
+  气相参考态由 `assayer adsorption --reference 标签=目录` 单独给。
+provides:
+  - adsorption_energy
+  - binding_energy
+  - total_energy
+  - forces
+accuracy: accurate
+method: GGA
+
+method_bias:
+  LDA: -10
+  GGA: 0
+  GGA+U: 15
+  meta-GGA: 20
+  hybrid: 30
+
+applicability:
+  dimensionality: [3D, 2D, 1D, 0D]
+  metallicity: [metal, semiconductor, insulator]
+  magnetic_order: [NM, FM, AFM, FiM, para]
+  engine: [vasp]
+  requires_prerequisite: []
+
+modifiers:
+  - when:
+      contains_f: true
+    set: { lda_u: true, ldauu: auto, ldaul: auto, lmaxmix: 6 }
+    reason: "含 f 电子（如 CeO₂ 基催化剂）：4f 的占据与局域化直接决定表面活性位与吸附强弱，不加 +U 的吸附能偏差可达 1 eV"
+
+  - when:
+      contains_heavy: true
+    set: { lasph: true, lreal: false }
+    reason: "含重元素：全势球修正（LASPH）对吸附质-表面成键能与力都很关键"
+
+  - when:
+      metallicity: metal
+    set: { ismear: 1, sigma: 0.1 }
+    reason: "金属催化剂表面：Methfessel-Paxton 展宽（ISMEAR=1）比四面体法更稳（板层只有一个 k 方向被截断时，-5 会给出很差的 E_F）"
+
+  - when:
+      metallicity: [semiconductor, insulator]
+    set: { ismear: 0, sigma: 0.05 }
+    reason: "半导体/绝缘体氧化物表面：高斯展宽（ISMEAR=0）保证带电/极性表面的 SCF 稳定"
+
+  - when:
+      dimensionality: 2D
+    set: { vacuum_thickness: 15.0, dipole_correction: true, lvtot: true }
+    reason: "板层/二维催化模型：真空层 ≥15 Å 并开偶极修正；吸附分子破坏上下表面对称性，不做偶极修正会让吸附能出现零点几 eV 的虚假偏移"
+
+  - when:
+      vdw_dominated: true
+    set: { ivdw: 11, dispersion: D3 }
+    reason: "vdW 主导体系：加 D3(BJ) 校正；物理吸附与层状载体上的吸附能几乎全部来自色散"
+
+depends_on:
+  - recipe: structure_optimization
+    outputs: [CONTCAR, CHGCAR]
+    pass_to: { poscar: CONTCAR, chgcar: CHGCAR }
+
+engines:
+  vasp:
+    functional: PBE
+    fingerprint_keys: [functional, ENCUT, KPOINTS_density, LDAU, POTCAR_hash, IVDW]
+    steps:
+      - name: relax_slab
+        description: 清洁板层弛豫（ISIF=2）：吸附能的参考态之一，必须先弛豫到力收敛
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-5
+          NELM: 200
+          IBRION: 2
+          ISIF: 2
+          NSW: 200
+          EDIFFG: -0.02
+          ISYM: 2
+          IVDW: 11
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 48
+
+      - name: static_slab
+        description: 板层静态单点（EDIFF=1e-6）：与 static_ads、气相参考同一把尺子
+        depends_on_step: relax_slab
+        restart_from: { poscar: CONTCAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-6
+          NELM: 200
+          IBRION: -1
+          NSW: 0
+          ISYM: 2
+          IVDW: 11
+          LWAVE: false
+          LCHARG: false
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 48
+
+      - name: relax_adsorbate
+        description: 吸附构型弛豫：只放开吸附质与表层（选择性弛豫由材料层给出）
+        depends_on_step: relax_slab
+        restart_from: { poscar: CONTCAR, chgcar: CHGCAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-5
+          NELM: 200
+          IBRION: 2
+          ISIF: 2
+          NSW: 300
+          EDIFFG: -0.02
+          ISYM: 2
+          IVDW: 11
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 48
+
+      - name: static_ads
+        description: 吸附构型的静态单点（EDIFF=1e-6）：吸附能的第二项
+        depends_on_step: relax_adsorbate
+        restart_from: { poscar: CONTCAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-6
+          NELM: 200
+          ALGO: Normal
+          IBRION: -1
+          NSW: 0
+          ISYM: 2
+          IVDW: 11
+          LWAVE: false
+          LCHARG: false
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 60
+
+validation:
+  - check: scf_converged
+    message: "任一项的 SCF 未收敛都会让吸附能带上 SCF 噪声"
+  - check: ionic_converged
+    value: 0.02
+    severity: warning
+    message: "板层与吸附构型都必须 'reached required accuracy'；`assayer adsorption` 会核对这一条"
+  - check: adsorption_energy_negative
+    severity: warning
+    message: "吸附能 ≥0 说明这个位点/构型根本没吸附：要么初始位置太远（弛豫走回气相），要么参考态给错了"
+
+parsers: [outcar_vasp]
+
+resource_profile:
+  cores_per_node: 32
+  cores_min: 8
+  nodes_per_100_atoms: 1
+  walltime_hours_per_100_atoms: 24
+  memory_gb_per_node: 128
+  license_tokens: 4
+
+notes:
+  - "三项必须同晶胞、同 ENCUT/EDIFF/IVDW：`assayer adsorption` 会逐项核对并在不一致时拒绝判定（exit 2），不会把设置差当成物理"
+  - "气相参考态自己给：`assayer adsorption --slab <板层> --total <吸附构型> -r O2=<O2 目录> -r O=<原子 O 目录>`；给多个参考就把多个数字并排列出"
+  - "O₂ 的参考态是经典陷阱：PBE 的 O₂ 结合能比实验强 0.5–1 eV（`assayer adsorption` 会用原子 O 参考把差算出来并打出来）。涉及 O₂/CO₂ 的反应能最好换参考反应或用实验生成焓校正"
+  - "吸附能只是热力学量：与实验速率比较还需要零点能（ZPE）、熵修正（气相分子贡献很大）与覆盖度/溶剂化效应；本配方的 --correction 默认 0，也就是**没做**"
+  - "吸附位点覆盖不足是最常见的系统性错误：同一吸附质要试顶位/桥位/空心位与不同取向，只算一个位点得到的不是最低能量构型"

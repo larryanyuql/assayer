@@ -1,0 +1,29 @@
+# 示例计算请求：B2 NiAl（2 原子）的形成能 —— 与 fcc Ni / fcc Al 参考相相减（P3-02 稳定性验收）
+#
+# 为什么把 ISPIN 钉成 1：NiAl 是非磁的（Pauli 顺磁），但 Ni 是"磁性元素"，
+# 引擎的默认策略会给含磁性元素的体系开 ISPIN=2；而这里没有声明初始磁矩，
+# MAGMOM 就会全零 —— `magnetic_init_consistency` 校验器会正确地拦下这种"自旋极化
+# 从对称点出发"的输入。非磁化合物就该显式关掉自旋，而不是塞一个假磁矩。
+#
+# 用法（test-host 是占位平台名，换成你的平台）：
+#   assayer plan   examples/NiAl1_formation.yaml --explain
+#   assayer submit examples/NiAl1_formation.yaml --yes
+#   assayer status --poll ; assayer fetch
+#   assayer stability formation --phase run:NiAl-xxxx --reference Ni=run:Ni-xxxx --reference Al=run:Al-xxxx
+project: P3_02_NiAl1_formation
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/NiAl1.POSCAR
+  properties:
+    dimensionality: 3D
+    metallicity: metal
+    magnetic: false
+    magnetic_order: NM
+
+calculations:
+  - type: stability
+    properties: [formation_energy]
+    options: {ISPIN: 1}
+
+platform: local

@@ -1,0 +1,44 @@
+ vasp.6.5.0 16Apr2025 (build Nov 12 2025 14:19:23) complex                        
+ POSCAR: Si2 assayer regression fixture
+  optimizer:                                  IBRION =      2  ISIF =      3
+  EDIFFG = -.100E-01   EDIFF =  .100E-05
+  ISPIN  =      2    MAGMOM = 2*0.6
+  ENCUT  =  400.0 eV   =  29.40 Ry   =   4.42 Ha
+  ISMEAR =     0;  SIGMA  =   0.050  LORBIT =    11
+  KPOINTS: Gamma-centred auto density 8 8 8
+
+--------------------------------------- Iteration      1(   1) ---------------------------------------
+  free  energy   TOTEN  =       -10.81234567 eV
+
+--------------------------------------- Iteration      2(   1) ---------------------------------------
+  free  energy   TOTEN  =       -10.84567891 eV
+
+--------------------------------------- Iteration      3(   1) ---------------------------------------
+  free  energy   TOTEN  =       -10.84612345 eV
+  energy(sigma->0) =      -10.84612345
+
+----------------------------------------- Iteration      1(   2) ---------------------------------------
+  FORCES: max atom, RMS
+   1  0.0123456  0.0034567
+
+--------------------------------------- Iteration      4(   1) ---------------------------------------
+  free  energy   TOTEN  =       -10.84623456 eV
+  energy(sigma->0) =      -10.84623456
+  FORCES: max atom, RMS
+   1  0.0345678  0.0089012
+
+--------------------------------------- Iteration      1(   3) ---------------------------------------
+  FORCES: max atom, RMS
+   1  0.0012345  0.0003456
+
+--------------------------------------- Iteration      5(   1) ---------------------------------------
+  free  energy   TOTEN  =       -10.84624567 eV
+  energy(sigma->0) =      -10.84624567
+  FORCES: max atom, RMS
+   1  0.0089012  0.0023456
+
+ reached required accuracy - stopping structural energy minimisation
+
+ General timing and accounting informations for this run:
+  Total CPU time used (sec):       42.187
+  Elapsed time (sec):              45.632

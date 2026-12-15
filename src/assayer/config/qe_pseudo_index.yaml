@@ -1,0 +1,222 @@
+# QE 赝势（UPF）索引 —— 元素 → 文件名 / 推荐截断 / 内容哈希
+#
+# **口径与 POTCAR 一致（全局判据 5）**：只维护索引与哈希，**不复制、不分发、不入库**
+# 真实 UPF 文件。远端由 `PSEUDO_ROOT` 提供库本体，输入里的 `pseudo_dir` 直接引用它
+# ——所以 QE 不需要 VASP 那种"按清单拼装 POTCAR"的前置步骤。
+#
+# ## 三条使用口径（改动前必读）
+#
+# * `name` 是**文件名**（不是路径）：库布局约定 `<PSEUDO_ROOT>/<name>`。文件名本身
+#   带泛函与价电子语义（`Si.pbe-n-rrkjus_psl.1.0.0.UPF`），选错**不会报错**，
+#   只会静默换掉价电子数——这与 VASP 的 `Fe_pv` 写成 `Fe` 是同一类事故。
+# * `ecutwfc`/`ecutrho` 单位是 **Ry**（QE 的单位，不是 VASP 的 eV）。它们只在配方
+#   写 `ecutwfc: auto` 时被用来猜截断能（`factor × max(推荐值)`，下限取平台/配方的
+#   `ecutwfc_min`）。配方显式写了数值就**一律尊重配方**。
+# * `sha256` 是 UPF **文件内容**的哈希：有它就优先用它当赝势指纹（换一份同名文件
+#   会让缓存失效），没有才退回索引哈希。`verified` 只作 provenance 元数据
+#   ——当前代码不据它发诊断；会发告警的是"没有推荐截断"（`qe_ecutwfc_no_reference`）。
+#
+# ## 本表是怎么核对的（2026-12-03）
+#
+# 对着测试机上的本机 UPF 库逐条核对（SSSP 1.3.0 PBE-efficiency，来自 Debian 包
+# `quantum-espresso-data-sssp` 1.3.0-3；库自带 `SHA256SUMS.txt`，`sha256sum -c`
+# 103/103 OK；库路径不随仓库分发）：
+#
+# * **文件名全部按库里的实际文件名改正**：原表 20 条里 14 条与库不符——Li/F/Na/S/Cl/
+#   Ca/Ti/Co/Ni 在 SSSP 里是 GBRV 的小写名（`li_pbe_v1.4.uspp.F.UPF` 等），
+#   O 是 `…psl.0.1`、Mg 是 `…psl.0.3.0`、As 是 `…psl.0.2`、N 是
+#   `N.pbe-n-radius_5.UPF`、Cu 是 `Cu.paw.z_11.ld1.psl.v1.0.0-low.upf`。
+#   名字写错不会报错，只会静默换掉价电子数与截断能——这正是这张表存在的理由。
+# * **截断能取自 UPF 抬头**（`<PP_HEADER … wfc_cutoff= rho_cutoff=>`），不是经验值。
+#   SSSP 里的 9 个 GBRV 文件是 UPF **v1**，抬头把推荐截断写成 `0.00000 0.00000`，
+#   所以那 9 条**没有**截断能：宁缺勿猜（`ecutwfc: auto` 会退回平台下限并报
+#   `qe_ecutwfc_no_reference`）。要给它们补值，只能去 SSSP 官网的 cutoffs 表抄，
+#   别按经验填——截断能猜低会静默改变总能与晶格常数。
+# * **哈希是内容哈希**（`sha256sum` 实测），有它就走内容指纹而不是索引指纹。
+#
+# ## 为什么没有全元素
+#
+# 宁可缺条目、让 `pseudo_for` 明确报错并指出"该补哪个文件"，也不铺一张猜出来的
+# 全表：截断能猜低会静默改变总能与晶格常数。缺元素时补这里（或按平台覆盖）。
+schema: assayer.qe_pseudo_index/1
+
+#: 库族标签（进 provenance，便于解释"这批结果用的是哪套赝势"）
+family: SSSP-efficiency
+#: 参考版本口径（只用于记录；真实库以 PSEUDO_ROOT 为准）
+reference: SSSP 1.3.0（PBE，效率版）
+#: 核对记录：日期与核对对象（库路径不随仓库分发）
+verified_on: 2026-12-03
+verified_against: 测试机本机 UPF 库（SSSP 1.3.0；SHA256SUMS.txt 103/103 OK；库路径不随仓库分发）
+
+#: 所有条目共用的来源串（进 provenance）
+#: 逐条重复写太啰嗦，但 `source` 是 per-entry 字段，所以每条都写同一个值。
+pseudos:
+  H:
+    name: H.pbe-rrkjus_psl.1.0.0.UPF
+    variant: rrkjus
+    ecutwfc: 45.66
+    ecutrho: 220.91
+    sha256: 27f8a7e87851d59a2698237d6ab4578d62950640f4f175781b015a0ce731f962
+    source: SSSP 1.3.0 PBE-efficiency
+    verified: true
+  Li:
+    name: li_pbe_v1.4.uspp.F.UPF
+    variant: uspp
+    ecutwfc: null
+    ecutrho: null
+    note: GBRV（UPF v1）：抬头推荐截断为 0，索引不提供参考值
+    sha256: 02cc4b3810e28a43b570277840d9631ca24f634d922928200c047b72c0a86bf5
+    source: SSSP 1.3.0 PBE-efficiency
+    verified: true
+  C:
+    name: C.pbe-n-kjpaw_psl.1.0.0.UPF
+    variant: n-kjpaw
+    ecutwfc: 40.19
+    ecutrho: 326.26
+    sha256: 9900d1efd50b9848e31849f39094b33348486b400ee51e0f3922f716137cf3d7
+    source: SSSP 1.3.0 PBE-efficiency
+    verified: true
+  N:
+    name: N.pbe-n-radius_5.UPF
+    variant: n-radius_5
+    ecutwfc: 38.64
+    ecutrho: 267.01
+    sha256: 9efee6eb6465c9020af3c8f395fa837810e8f1263ac6cfd52e437a170f8f6e9a
+    source: SSSP 1.3.0 PBE-efficiency
+    verified: true
+  O:
+    name: O.pbe-n-kjpaw_psl.0.1.UPF
+    variant: n-kjpaw
+    ecutwfc: 46.65
+    ecutrho: 186.60
+    sha256: 7c4b6ed541f83d0afdf5c1d3a8c611340f073f3e2b11e95b7963bb2ee26929aa
+    source: SSSP 1.3.0 PBE-efficiency
+    verified: true
+  F:
+    name: f_pbe_v1.4.uspp.F.UPF
+    variant: uspp
+    ecutwfc: null
+    ecutrho: null
+    note: GBRV（UPF v1）：抬头推荐截断为 0，索引不提供参考值
+    sha256: 9802dd8e5c30fe92ff0a8dc0865f4fb9023d6a3a42caccdd33c0de6de83d0883
+    source: SSSP 1.3.0 PBE-efficiency
+    verified: true
+  Na:
+    name: na_pbe_v1.5.uspp.F.UPF
+    variant: uspp
+    ecutwfc: null
+    ecutrho: null
+    note: GBRV（UPF v1）：抬头推荐截断为 0，索引不提供参考值
+    sha256: f84820c4280d21603bd50ae76a08e15c26864391ea055cf50affc4aedefc8f87
+    source: SSSP 1.3.0 PBE-efficiency
+    verified: true
+  Mg:
+    name: Mg.pbe-n-kjpaw_psl.0.3.0.UPF
+    variant: n-kjpaw
+    ecutwfc: 12.98
+    ecutrho: 86.64
+    sha256: f057a22e5d8484686a1b3fe3724aa01af4236fe8a845e5c2f772c472f107639f
+    source: SSSP 1.3.0 PBE-efficiency
+    verified: true
+  Al:
+    name: Al.pbe-n-kjpaw_psl.1.0.0.UPF
+    variant: n-kjpaw
+    ecutwfc: 29.49
+    ecutrho: 143.48
+    sha256: fd7b78921e6d0939095b681c328732668eaefd1dee6882fdbc03be463550cc97
+    source: SSSP 1.3.0 PBE-efficiency
+    verified: true
+  Si:
+    name: Si.pbe-n-rrkjus_psl.1.0.0.UPF
+    variant: n-rrkjus
+    ecutwfc: 43.74
+    ecutrho: 174.97
+    sha256: ae3aefd0811f9499dbc4a72f1f9ae02ef4fc7f3568bf6f559b68668719c69e2b
+    source: SSSP 1.3.0 PBE-efficiency
+    verified: true
+  S:
+    name: s_pbe_v1.4.uspp.F.UPF
+    variant: uspp
+    ecutwfc: null
+    ecutrho: null
+    note: GBRV（UPF v1）：抬头推荐截断为 0，索引不提供参考值
+    sha256: 84ad731864187f416f714e961c3ad2f04dcbf811618e724d277885c18cb470df
+    source: SSSP 1.3.0 PBE-efficiency
+    verified: true
+  Cl:
+    name: cl_pbe_v1.4.uspp.F.UPF
+    variant: uspp
+    ecutwfc: null
+    ecutrho: null
+    note: GBRV（UPF v1）：抬头推荐截断为 0，索引不提供参考值
+    sha256: 5b1ebdea1e5ba743fba0100806206287e1f7f00460c7e6f19791446beaee0655
+    source: SSSP 1.3.0 PBE-efficiency
+    verified: true
+  Ca:
+    name: Ca_pbe_v1.uspp.F.UPF
+    variant: uspp
+    ecutwfc: null
+    ecutrho: null
+    note: GBRV（UPF v1）：抬头推荐截断为 0，索引不提供参考值
+    sha256: 5887acb75823f7f92df1b3117fece4e43498cafccaaaf9cfa653615af1a20d6e
+    source: SSSP 1.3.0 PBE-efficiency
+    verified: true
+  Ti:
+    name: ti_pbe_v1.4.uspp.F.UPF
+    variant: uspp
+    ecutwfc: null
+    ecutrho: null
+    note: GBRV（UPF v1）：抬头推荐截断为 0，索引不提供参考值
+    sha256: 747afa52fa17dc061e9eff72bcea534e81ffa5a4a5d33af3eb8fc9f1b3aee580
+    source: SSSP 1.3.0 PBE-efficiency
+    verified: true
+  Fe:
+    name: Fe.pbe-spn-kjpaw_psl.0.2.1.UPF
+    variant: spn-kjpaw
+    ecutwfc: 63.93
+    ecutrho: 781.74
+    sha256: 2317a0d3b136c09b6263e1ba328b505fb1ebf33bb4b28dc3df9e39af3184ef19
+    source: SSSP 1.3.0 PBE-efficiency
+    verified: true
+  Co:
+    name: Co_pbe_v1.2.uspp.F.UPF
+    variant: uspp
+    ecutwfc: null
+    ecutrho: null
+    note: GBRV（UPF v1）：抬头推荐截断为 0，索引不提供参考值
+    sha256: a5f392a0d35fc78cc9e2ac1636bb1cd02e9b80a063ea368e85be83b0e4523c45
+    source: SSSP 1.3.0 PBE-efficiency
+    verified: true
+  Ni:
+    name: ni_pbe_v1.4.uspp.F.UPF
+    variant: uspp
+    ecutwfc: null
+    ecutrho: null
+    note: GBRV（UPF v1）：抬头推荐截断为 0，索引不提供参考值
+    sha256: f76b86ce60cde3d83dfcc8df79ba05478db573d158289f1b226919442d977d25
+    source: SSSP 1.3.0 PBE-efficiency
+    verified: true
+  Cu:
+    name: Cu.paw.z_11.ld1.psl.v1.0.0-low.upf
+    variant: paw-low
+    ecutwfc: 44.66
+    ecutrho: 235.88
+    sha256: b31028b2bae60cd9903260715a49b4c6d2b6dc654558c87023fa5206e427a16d
+    source: SSSP 1.3.0 PBE-efficiency
+    verified: true
+  Ga:
+    name: Ga.pbe-dn-kjpaw_psl.1.0.0.UPF
+    variant: dn-kjpaw
+    ecutwfc: 60.31
+    ecutrho: 244.46
+    sha256: cf8a2be9b30552dd9bb12304d2aa96978e5d10636ca562b42d5a37dc385acd15
+    source: SSSP 1.3.0 PBE-efficiency
+    verified: true
+  As:
+    name: As.pbe-n-rrkjus_psl.0.2.UPF
+    variant: n-rrkjus
+    ecutwfc: 19.91
+    ecutrho: 103.14
+    sha256: 5b31b3d612abd028d3a9ab896bf6de95d455080ad415d21f1011e130342b4434
+    source: SSSP 1.3.0 PBE-efficiency
+    verified: true

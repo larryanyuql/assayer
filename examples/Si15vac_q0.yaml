@@ -1,0 +1,31 @@
+# 示例计算请求：中性 Si 空位 V_Si^0（16 原子超胞去掉 1 个原子）（P3-02）
+#
+# `charge_state: 0` 是**关键**：它把"这是缺陷超胞、电荷态为 0"和"这是完整晶体"
+# 区分开（完整晶体不声明 charge_state）。选择器据此选中 defect_neutral，
+# 而不是 formation_energy。
+#
+# 配方自带 relax（ISIF=2、ISYM=0、固定晶胞）：缺陷超胞的晶胞是人为选的，
+# 绝不能做 ISIF=3 体积弛豫（那会把"为容纳缺陷而收缩"的虚假能量算进形成能）。
+#
+# 用法：
+#   assayer submit examples/Si15vac_q0.yaml --yes
+#   assayer status --poll ; assayer fetch
+#   assayer fetch <run_id> --files LOCPOT     # 势能对齐需要静电势
+project: P3_02_Si15vac_q0
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/Si15_vac.POSCAR
+  properties:
+    dimensionality: 3D
+    metallicity: semiconductor
+    band_gap_ev: 0.61
+    magnetic: false
+    magnetic_order: NM
+    charge_state: 0
+
+calculations:
+  - type: stability
+    properties: [defect_formation_energy]
+
+platform: local

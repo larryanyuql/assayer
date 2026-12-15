@@ -1,0 +1,24 @@
+ vasp.6.5.0 16Apr2025 (build Nov 12 2025 14:19:23) complex                        
+ POSCAR: Si2 assayer regression fixture -- a run where the scheduler says COMPLETED
+  and the exit code is 0, but the ionic loop never converged. The convergence
+  marker line is deliberately ABSENT: "job succeeded" != "calculation converged"
+  (this is the silent failure that global criterion 3 must catch).
+  EDIFFG = -.100E-01   EDIFF =  .100E-05
+  ISMEAR =     0;  SIGMA  =   0.050
+
+--------------------------------------- Iteration      1(   1) ---------------------------------------
+  free  energy   TOTEN  =       -10.70000000 eV
+
+--------------------------------------- Iteration      2(   1) ---------------------------------------
+  free  energy   TOTEN  =       -10.71000000 eV
+  FORCES: max atom, RMS
+   1  0.4123456  0.1034567
+
+--------------------------------------- Iteration      3(   1) ---------------------------------------
+  free  energy   TOTEN  =       -10.71100000 eV
+  FORCES: max atom, RMS
+   1  0.3987654  0.0987654
+
+ General timing and accounting informations for this run:
+  Total CPU time used (sec):      120.500
+  Elapsed time (sec):             124.125

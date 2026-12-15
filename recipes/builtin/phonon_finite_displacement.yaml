@@ -1,0 +1,202 @@
+# 配方：声子（有限位移 / 超胞）—— 设计文档 §5「热学/动力学」行（任务 P1-08）
+#
+# 物理解法：在**超胞**里逐原子施加有限位移，从受力得到 Hessian 矩阵，再对角化得
+# 声子频率。超胞的作用是把"远距离力常数"折叠到 Γ 点：只有超胞足够大（边长
+# ≳ 10 Å），Γ 点的力才代表真实的力常数；超胞太小 ⇒ 出现虚频（经典陷阱）。
+#
+# 本配方给三段：
+#   1. 超胞紧弛豫：声子要求结构处于**力平衡点**，残余力会让声子谱整体偏移；
+#   2. DFPT 介电/玻恩有效电荷（IBRION=8 + LEPSILON）：极性材料的 LO-TO 分裂
+#      与长程库仑项离不开玻恩有效电荷 Z* 与 ε∞，这一项不做，极性材料的光学支
+#      会在 Γ 点错得离谱；
+#   3. 有限位移受力（IBRION=5 + NFREE）：每个位移构型只做一次高精度能量的力
+#      计算，供外部声子求解器装配动力学矩阵。
+#
+# 精度要点：力必须非常干净（EDIFF=1E-8、ADDGRID=.TRUE.、LREAL=.FALSE.、
+# ISYM=0），因为 Hessian 是力的差分——力的噪声会被位移步长放大。
+schema: assayer.recipe/1
+
+id: phonon_finite_displacement
+version: 1.0.0
+calculation_type: thermal
+description: >-
+  声子（有限位移/超胞）：超胞紧弛豫 + DFPT 玻恩有效电荷（极性材料 LO-TO 分裂）
+  + IBRION=5 有限位移受力。产出力常数输入、声子色散/DOS、Z* 与 ε∞。
+  含 f 电子自动加 +U；vdW 体系加 D3 校正。
+provides:
+  - phonon_dispersion
+  - phonon_dos
+  - forces
+  - born_effective_charges
+  - dielectric_function
+accuracy: accurate
+method: GGA
+
+method_bias:
+  LDA: -10
+  GGA: 0
+  GGA+U: 15
+  meta-GGA: 20
+  hybrid: 30
+
+applicability:
+  dimensionality: [3D, 2D, 1D, 0D]
+  metallicity: [metal, semiconductor, insulator]
+  magnetic_order: [NM, FM, AFM, FiM, para]
+  engine: [vasp]
+  requires_prerequisite: []
+
+modifiers:
+  - when:
+      contains_f: true
+    set: { lda_u: true, ldauu: auto, ldaul: auto, lmaxmix: 6 }
+    reason: "含 f 电子：4f/5f 的关联误差改变键强与晶格常数，不加 +U 会得到错误的声子频率（f 体系虚频的常见来源）"
+
+  - when:
+      contains_heavy: true
+    set: { lasph: true, lreal: false }
+    reason: "含重元素：全势球修正（LASPH）与关闭实空间投影是得到干净力的前提（重元素的力对投影误差尤其敏感）"
+
+  - when:
+      metallicity: metal
+    set: { ismear: -5, sigma: 0.05 }
+    reason: "金属：四面体法（ISMEAR=-5，带 Blöchl 修正）；金属的声子谱有真实的 Kohn 反常，展宽方式会直接影响频率"
+
+  - when:
+      metallicity: [semiconductor, insulator]
+    set: { ismear: 0, sigma: 0.05 }
+    reason: "半导体/绝缘体：高斯展宽（ISMEAR=0）稳定位移构型的 SCF（每个构型都是从零开始的独立 SCF）"
+
+  - when:
+      dimensionality: 2D
+    set: { vacuum_thickness: 15.0, dipole_correction: true, lvtot: true }
+    reason: "二维体系：真空层 ≥15 Å 并开偶极修正，否则镜像相互作用会虚假地硬化/软化层间声子模"
+
+  - when:
+      vdw_dominated: true
+    set: { ivdw: 11, dispersion: D3 }
+    reason: "vdW 主导体系：加 D3(BJ) 校正；层状材料的低频层间模（呼吸模）离开色散校正会完全错误（甚至变成虚频）"
+
+  - when:
+      num_sites: ">100"
+    set: { lreal: true, algo: Fast }
+    reason: "大超胞（>100 原子）：实空间投影 + Fast 算法；此时力的精度会下降，虚频判据要放宽"
+
+depends_on:
+  - recipe: structure_optimization
+    outputs: [CONTCAR, CHGCAR]
+    pass_to: { poscar: CONTCAR, chgcar: CHGCAR }
+
+engines:
+  vasp:
+    functional: PBE
+    fingerprint_keys: [functional, ENCUT, KPOINTS_density, LDAU, POTCAR_hash, IBRION, NFREE, ADDGRID]
+    steps:
+      - name: relax_supercell
+        description: 超胞紧弛豫（ISIF=3）：声子必须在力平衡点附近求，残余力会让整条声子谱偏移
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-7
+          NELM: 200
+          IBRION: 2
+          ISIF: 3
+          NSW: 300
+          EDIFFG: -0.002
+          ISYM: 2
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 40
+
+      - name: born_charges
+        description: >-
+          DFPT 玻恩有效电荷与离子钳制介电张量（IBRION=8 + LEPSILON）：
+          极性材料的 LO-TO 分裂与长程库仑项需要 Z* 与 ε∞
+        depends_on_step: relax_supercell
+        restart_from: { poscar: CONTCAR, chgcar: CHGCAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-8
+          NELM: 200
+          # DFPT（线性响应）：不依赖空带、不需要有限位移
+          IBRION: 8
+          NSW: 1
+          # LEPSILON 用 DFPT 给出 ε∞ 与玻恩有效电荷（注意：它不支持杂化泛函）
+          LEPSILON: true
+          ISYM: 2
+          LWAVE: false
+          LCHARG: false
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 60
+
+      - name: frozen_phonon_forces
+        description: >-
+          IBRION=5 有限位移：VASP 对每个不等价原子在三个笛卡尔方向各挪 ±POTIM，
+          每个构型输出一次高精度能量与力（供 phonopy 之类装配动力学矩阵）
+        depends_on_step: relax_supercell
+        restart_from: { poscar: CONTCAR, chgcar: CHGCAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          # 力是 Hessian 的差分输入：电子步判据要比常规弛豫紧两个量级
+          EDIFF: 1.0E-8
+          NELM: 240
+          ALGO: Normal
+          IBRION: 5
+          ISIF: 2
+          NSW: 1
+          # 每个方向取 ±2 个点（中心差分）：NFREE=2 即可，POTIM 是位移步长
+          NFREE: 2
+          POTIM: 0.015
+          # 有限位移破坏对称性：不做对称化，力的方向信息才不会被抹掉
+          ISYM: 0
+          # 实空间投影会引入 Pulay 力误差——力必须干净（大体系由修饰符改回）
+          LREAL: false
+          # 加密网格能显著降低力的数值噪声（VASP 的力对 FFT 网格敏感）
+          ADDGRID: true
+          LASPH: true
+          LWAVE: false
+          LCHARG: false
+          NCORE: auto
+        kpoints:
+          # 超胞边长 ≳10 Å ⇒ 位移步只需 Γ 点的精确力；k 采样不足会污染力常数
+          scheme: gamma
+
+validation:
+  - check: no_imaginary_frequencies
+    severity: error
+    value: 0.0
+    message: "出现虚频（频率平方为负）：先检查超胞是否够大、结构是否真的在力平衡点、vdW/自旋是否处理正确——虚频不是数值噪声而是结构不稳定的信号"
+  - check: scf_converged
+    message: "任何位移构型的 SCF 未收敛都会让力带噪声，声子谱出现假虚频"
+  - check: ionic_converged
+    value: 0.002
+    tolerance: 0.005
+    severity: warning
+    message: "超胞残余力过大时整条声子谱会有系统性偏移"
+
+parsers: [outcar_vasp]
+
+resource_profile:
+  cores_per_node: 32
+  cores_min: 8
+  # 超胞（通常 2×2×2 ~ 3×3×3）+ 每个不等价原子的 6 个位移构型：
+  # 单个作业墙钟很长，且位移构型天然适合并发（需要多个许可证席位）
+  nodes_per_100_atoms: 4
+  walltime_hours_per_100_atoms: 48
+  memory_gb_per_node: 128
+  min_walltime_hours: 12
+  license_tokens: 4
+
+notes:
+  - "超胞大小是第一位的：力常数随距离衰减慢，超胞不够大时 Γ 点声子出现虚频；经验判据是超胞边长 ≥ 10 Å，金属与离子晶体要更大"
+  - "本配方不做超胞构造与力常数装配（那属于结构/分析层）：产出的是每个位移构型的力与能量，以及极性材料需要的 Z*/ε∞"
+  - "LEPSILON=.TRUE.（DFPT）不支持杂化泛函；若必须用 HSE06 的声子，只能走有限位移 + 更小位移步长，并放弃 DFPT 的 Z* 与 LO-TO 分裂"
+  - "IBRION=5 与 IBRION=8 是互补的两条路：前者是有限位移（对超胞敏感、对泛函不敏感），后者是 DFPT（只需原胞、但只支持 GGA 类泛函）"
+  - "极性材料（如 ZnO、GaN）的 Γ 点光学支必须用 Z* 与 ε∞ 做非解析项修正，否则 LO-TO 分裂会缺失"

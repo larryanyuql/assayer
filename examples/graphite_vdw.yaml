@@ -1,0 +1,35 @@
+# 示例计算请求：石墨 AB 的层间距（P3-10 vdW 主导体系验收）
+#
+# 物理要点：
+#   * **必须声明 `vdw_dominated: true`**：`vdw_structure` 配方的适用条件就是它；
+#     不声明会落到 `structure_optimization`（纯 GGA），层间距会被高估 0.4 Å。
+#   * 石墨是**三维层状块体**（`dimensionality: 3D`）：弛豫用 `ISIF=3` 放开 c；
+#     二维单层才该补真空 + `ISIF=2`（那条由配方的二维修饰符处理）。
+#   * 色散方案写死在配方里（`IVDW=12` = D3-BJ；**11 是零阻尼、13 是 D4**）。
+#     换方案要显式改配方或在参数里覆盖——不会"自动选一个"。
+#   * 层间距的验收要看两条独立路径：弛豫出来的 c 与 E(d) 拟合出的 d0
+#     （`assayer vdw-scan`），差 ≤0.05 Å 才算数。本仓库实测 D3-BJ 两者差 0.007 Å。
+#
+# 用法（test-host 是占位平台名，换成你的平台）：
+#   assayer plan   examples/graphite_vdw.yaml --explain
+#   assayer submit examples/graphite_vdw.yaml --yes
+#   assayer status --poll ; assayer fetch
+#   assayer interlayer run:<id>@relax --plot out/graphite.png
+#   assayer vdw-check run:<id>@relax        # 顺带核对实际生效的色散设置
+project: P3_10_graphite_vdw
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/graphite_AB.POSCAR
+  properties:
+    dimensionality: 3D
+    metallicity: metal
+    magnetic: false
+    magnetic_order: NM
+    vdw_dominated: true
+
+calculations:
+  - type: vdw
+    properties: [interlayer_spacing, binding_energy]
+
+platform: local

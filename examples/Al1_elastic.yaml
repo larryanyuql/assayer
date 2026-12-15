@@ -1,0 +1,27 @@
+# 示例计算请求：fcc Al 原胞（1 原子）的弹性常数（P3-03 力学验收）
+#
+# 为什么用**原胞**（1 原子）而不是惯用胞（4 原子）：弹性常数是均匀形变的二阶导，
+# 与晶胞选取无关；原胞把空间群对称性用到极致（IBRION=6 只需 2 个独立形变组合
+# 就能定出 C11/C12/C44），一次完整计算几分钟就能跑完。
+#
+# 用法（test-host 是占位平台名，换成你的平台）：
+#   assayer plan   examples/Al1_elastic.yaml --explain
+#   assayer submit examples/Al1_elastic.yaml --yes
+#   assayer status --poll ; assayer fetch
+#   assayer elastic run:<run_id> --plot
+project: P3_03_Al1_elastic
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/Al1.POSCAR
+  properties:
+    dimensionality: 3D
+    metallicity: metal
+    magnetic: false
+    magnetic_order: NM
+
+calculations:
+  - type: mechanical
+    properties: [elastic_constants, bulk_modulus, shear_modulus]
+
+platform: local

@@ -1,0 +1,236 @@
+ vasp.6.5.0 16Dec24 (build Dec 11 2025 13:43:48) complex                         
+ executed on             LinuxGNU date 2026.11.25  10:18:52
+ running   32 mpi-ranks, with    1 threads/rank, on    1 nodes
+ distrk:  each k-point on   32 cores,    1 groups
+ distr:  one band on NCORE=   4 cores,    8 groups
+
+
+--------------------------------------------------------------------------------------------------------
+
+
+ INCAR:
+   SYSTEM = Al111 O fcc
+   PREC = Accurate
+   ENCUT = 400
+   EDIFF = 1.0E-5
+   EDIFFG = -0.02
+   NELM = 200
+   IBRION = 2
+   ISIF = 2
+   NSW = 200
+   ISMEAR = 1
+   SIGMA = 0.1
+   ISYM = 2
+   LWAVE = .FALSE.
+   LCHARG = .TRUE.
+   NCORE = 4
+
+ POTCAR:    PAW_PBE Al 04Jan2001                  
+ POTCAR:    PAW_PBE O 08Apr2002                   
+ POTCAR:    PAW_PBE Al 04Jan2001                  
+   SHA256 =  17880443556af62b473fe41b62a467bd001ad55d2cabe504a3f22e34d4e9db96 Al/POTCAR             
+   COPYR  = (c) Copyright 04Jan2001 Georg Kresse                                                    
+   COPYR  = This file is part of the software VASP. Any use, copying, and all other rights are regul
+   COPYR  = If you do not have a valid VASP license, you may not use, copy or distribute this file. 
+   VRHFIN =Al: s2p1                                                                                 
+   LEXCH  = PE                                                                                      
+   EATOM  =    53.5387 eV,    3.9350 Ry                                                             
+                                                                                                    
+   TITEL  = PAW_PBE Al 04Jan2001                                                                    
+   LULTRA =        F    use ultrasoft PP ?                                                          
+   LREAL  =      F    real-space projection
+   NLSPLINE    = F    spline interpolate recip. space projectors
+   LCOMPAT=      F    compatible to vasp.4.4
+   GGA_COMPAT  = T    GGA compatible to vasp.4.4-vasp.4.6
+   LMAXPAW     = -100 max onsite density
+   LMAXMIX     =    2 max onsite mixed and CHGCAR
+   NSW    =    200    number of steps for IOM
+   NBLOCK =      1;   KBLOCK =    200    inner block; outer block 
+   IBRION =      2    ionic relax: 0-MD 1-quasi-New 2-CG
+   NFREE  =      1    steps in history (QN), initial steepest desc. (CG)
+   ISIF   =      2    stress and relaxation
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -62.92108552 eV
+
+  energy  without entropy=      -62.90437521  energy(sigma->0) =      -62.91551542
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -64.22120685 eV
+
+  energy  without entropy=      -64.20633465  energy(sigma->0) =      -64.21624945
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -63.66882071 eV
+
+  energy  without entropy=      -63.64757922  energy(sigma->0) =      -63.66174021
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.13891540 eV
+
+  energy  without entropy=      -65.12711510  energy(sigma->0) =      -65.13498197
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.29096166 eV
+
+  energy  without entropy=      -65.27549991  energy(sigma->0) =      -65.28580774
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.35282829 eV
+
+  energy  without entropy=      -65.33952347  energy(sigma->0) =      -65.34839335
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.35515338 eV
+
+  energy  without entropy=      -65.34155528  energy(sigma->0) =      -65.35062068
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.54175257 eV
+
+  energy  without entropy=      -65.51994149  energy(sigma->0) =      -65.53448221
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.67257337 eV
+
+  energy  without entropy=      -65.65845758  energy(sigma->0) =      -65.66786810
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.67777204 eV
+
+  energy  without entropy=      -65.66927093  energy(sigma->0) =      -65.67493834
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.72527658 eV
+
+  energy  without entropy=      -65.72363389  energy(sigma->0) =      -65.72472902
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.72776012 eV
+
+  energy  without entropy=      -65.72815255  energy(sigma->0) =      -65.72789093
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.76353799 eV
+
+  energy  without entropy=      -65.76412402  energy(sigma->0) =      -65.76373333
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.76694306 eV
+
+  energy  without entropy=      -65.76576805  energy(sigma->0) =      -65.76655139
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.79009013 eV
+
+  energy  without entropy=      -65.78929659  energy(sigma->0) =      -65.78982562
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.80125490 eV
+
+  energy  without entropy=      -65.80178438  energy(sigma->0) =      -65.80143139
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.80540449 eV
+
+  energy  without entropy=      -65.80580264  energy(sigma->0) =      -65.80553721
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.80765787 eV
+
+  energy  without entropy=      -65.80811563  energy(sigma->0) =      -65.80781045
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.81375847 eV
+
+  energy  without entropy=      -65.81494386  energy(sigma->0) =      -65.81415360
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.81430323 eV
+
+  energy  without entropy=      -65.81566777  energy(sigma->0) =      -65.81475808
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.81683711 eV
+
+  energy  without entropy=      -65.81822338  energy(sigma->0) =      -65.81729920
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.81719701 eV
+
+  energy  without entropy=      -65.81862011  energy(sigma->0) =      -65.81767138
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.81874575 eV
+
+  energy  without entropy=      -65.82024220  energy(sigma->0) =      -65.81924457
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.81879792 eV
+
+  energy  without entropy=      -65.82027814  energy(sigma->0) =      -65.81929133
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.82012682 eV
+
+  energy  without entropy=      -65.82154657  energy(sigma->0) =      -65.82060007
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.82090665 eV
+
+  energy  without entropy=      -65.82219689  energy(sigma->0) =      -65.82133673
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.82118149 eV
+
+  energy  without entropy=      -65.82221428  energy(sigma->0) =      -65.82152576
+ 
+ POSITION                                       TOTAL-FORCE (eV/Angst)
+ -----------------------------------------------------------------------------------
+      0.00000      0.00000      8.00000         0.160682     -0.092770     -0.076761
+      2.85671      0.00000      8.00000        -0.160682     -0.092770     -0.076761
+      1.42836      2.47398      8.00000         0.000000      0.000000     -0.012643
+      4.28507      2.47398      8.00000        -0.000000      0.185540     -0.076761
+      1.42836      0.82466     10.33250         0.000000      0.009927      0.019450
+      4.28507      0.82466     10.33250         0.000000      0.000000      0.195685
+      2.85671      3.29865     10.33250        -0.008597     -0.004963      0.019450
+      5.71342      3.29865     10.33250         0.008597     -0.004963      0.019450
+      5.70208      1.64278     12.67329        -0.000572     -0.000330      0.000448
+      2.86805      1.64278     12.67329         0.000572     -0.000330      0.000448
+      7.14178      4.13640     12.67329         0.000000      0.000660      0.000448
+      4.28507      4.12331     12.53475         0.000000      0.000000     -0.015875
+      5.62925      0.04859     15.08599        -0.013588      0.007845     -0.009661
+      2.94088      0.04859     15.08599         0.013588      0.007845     -0.009661
+      1.42836      2.47398     14.95346         0.000000      0.000000      0.014738
+      4.28507      2.37679     15.08599         0.000000     -0.015690     -0.009661
+      4.28507      4.12331     15.72109         0.000000      0.000000      0.017664
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -65.82119552 eV
+
+  energy  without entropy=      -65.82219367  energy(sigma->0) =      -65.82152823
+
+  
+ reached required accuracy - stopping structural energy minimisation
+     LOOP+:  cpu time      1.1516: real time      1.1528
+    4ORBIT:  cpu time      0.0000: real time      0.0000
+   grid                                    :       6457. kBytes
+   one-center                              :         15. kBytes
+   wavefun                                 :        965. kBytes
+ 
+  
+  
+ General timing and accounting informations for this job:
+ ========================================================
+  
+                  Total CPU time used (sec):      129.567
+                            User time (sec):      112.925
+                          System time (sec):       16.642
+                         Elapsed time (sec):      129.850
+  
+                   Maximum memory used (kb):       75156.
+                   Average memory used (kb):          N/A
+  
+                          Minor page faults:       686725
+                          Major page faults:            3
+                 Voluntary context switches:          766

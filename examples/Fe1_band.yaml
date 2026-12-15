@@ -1,0 +1,27 @@
+# 示例计算请求：bcc Fe（2 原子）的能带结构 —— ISPIN=2 真实样本（P3-01 未决项 5）
+#
+# 为什么选 bcc Fe：2 原子、金属、无 +U、FM 基态（PBE ≈2.2 μB/原子），是"自旋极化
+# 但物理简单"的最小体系。P3-01 的 EIGENVAL 五列解析与自旋电子数校验需要一份**真实**
+# 的 ISPIN=2 输出（此前只有合成样本）。
+#
+# 用法（在仓库根目录；test-host 是占位平台名，换成你的平台）：
+#   $A plan   examples/Fe1_band.yaml --platform test-host --explain
+#   $A submit examples/Fe1_band.yaml --platform test-host --yes
+#   $A status --poll ; $A fetch ; $A plot --kind band
+project: Fe1_ispin2_band
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/Fe1.POSCAR
+  properties:
+    dimensionality: 3D
+    metallicity: metal            # 金属：SCF 步用四面体法（ISMEAR=-5，见配方 steps 作用域）
+    magnetic: true
+    magnetic_order: FM
+    # 初始磁矩必须给：全 0 会被 magnetic_init_all_zero 校验器拦下（ISPIN=2 无从起步）
+    magnetic_moments:
+      Fe: 5.0
+calculations:
+  - type: electronic_structure
+    properties: [band_structure]
+platform: local

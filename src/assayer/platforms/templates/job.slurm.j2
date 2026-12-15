@@ -1,0 +1,37 @@
+#!/bin/bash
+# ─────────────────────────────────────────────────────────────────────────────
+# 由 assayer 渲染的提交脚本（模板真源：src/assayer/platforms/templates/job.slurm.j2）
+#   assayer 作业：{{ step.id }}
+#   配方：{{ step.recipe_id }} v{{ step.recipe_version }}
+#   引擎：{{ engine }}（运行规范：{{ executable }}{% if arguments %} {{ arguments }}{% endif %} → {{ stdout }}）
+#   计划指纹：{{ plan_fingerprint }}
+#   渲染时间：{{ rendered_at }}
+#
+# 不要手工改这个文件：它是生成物。要改参数请改 recipes/*.yaml 或平台配置。
+# ─────────────────────────────────────────────────────────────────────────────
+#SBATCH --job-name={{ job_name }}
+#SBATCH --partition={{ partition }}
+{% if account %}
+#SBATCH --account={{ account }}
+{% endif %}
+{% if qos %}
+#SBATCH --qos={{ qos }}
+{% endif %}
+#SBATCH --nodes={{ resources.nodes }}
+#SBATCH --ntasks-per-node={{ resources.cores_per_node }}
+#SBATCH --cpus-per-task=1
+#SBATCH --time={{ resources.walltime }}
+{% if resources.memory_gb %}
+#SBATCH --mem={{ resources.memory_gb | int }}G
+{% endif %}
+#SBATCH --output={{ log_prefix }}-%j.out
+#SBATCH --error={{ log_prefix }}-%j.err
+{% if mail_type and mail_user %}
+#SBATCH --mail-type={{ mail_type }}
+#SBATCH --mail-user={{ mail_user }}
+{% endif %}
+
+{% set workdir_comment = "# sbatch 会把作业脚本放在提交时的 cwd，并给出 $SLURM_SUBMIT_DIR ⇒ 用它，" %}
+{% set workdir_expr = '"${SLURM_SUBMIT_DIR:-$(cd "$(dirname "$0")" && pwd)}"' %}
+{% set job_id_echo = 'echo "SLURM_JOB_ID=${SLURM_JOB_ID:-unknown}"' %}
+{% include "_body.j2" %}

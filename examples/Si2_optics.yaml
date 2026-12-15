@@ -1,0 +1,33 @@
+# 示例计算请求：2 原子 Si 的介电函数（P3-05 / P3-12 补的入口）
+#
+# 用法（在仓库根目录；test-host 是占位平台名，换成你的平台）：
+#   $A plan   examples/Si2_optics.yaml --platform test-host --explain
+#   $A submit examples/Si2_optics.yaml --platform test-host --yes
+#   $A status --poll ; $A fetch ; $A optics run:<run_id>
+#
+# 这是 **GGA（PBE）+ LOPTICS** 那条：配方 `optics_dielectric_gga` 把 NBANDS
+# 提到 2.5×（默认 auto 只有 1.5× 占据带），并把空带窗口留在 20 eV 以内。
+# 高精度那条见 `Si2_optics_hse.yaml`（HSE06，`optics_dielectric`）。
+#
+# 说明：P3-05 的真实算例当时用临时输入跑（未入库）；本文件是 P3-12 按当时参数
+# 补的入口，用来让 `assayer coverage` 里的命令可复跑。
+project: Si2_optics_gga
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/Si2.POSCAR
+  properties:
+    dimensionality: 3D
+    metallicity: semiconductor
+    magnetic: false
+    magnetic_order: NM
+    band_gap_ev: 1.17
+
+calculations:
+  - type: optical
+    properties: [dielectric_function]
+    policy:
+      # 同一材料两条光学配方都可行（hybrid 187.5 / GGA 183.8，分差 3.8 < 25），
+      # 不点名会以 0.82 置信度要求人工二选一。这里显式要 GGA 那条。
+      select_recipe: optics_dielectric_gga
+platform: local

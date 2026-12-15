@@ -1,0 +1,31 @@
+# 示例计算请求：2 原子 Si 的 HSE06 介电函数（P3-05 / P3-12 补的入口）
+#
+# 用法（在仓库根目录；test-host 是占位平台名，换成你的平台）：
+#   $A plan   examples/Si2_optics_hse.yaml --platform test-host --explain
+#   $A submit examples/Si2_optics_hse.yaml --platform test-host --yes
+#   $A status --poll ; $A fetch ; $A optics run:<run_id> --reference-gap 3.4
+#
+# `policy.accuracy: accurate` 才会选中 `optics_dielectric`（method: hybrid,
+# HSE06）；balanced 会落到 GGA 那条。HSE 的 ε∞ 对 k 网格比 PBE 敏感，P3-05 的
+# 8³ 样本只用于看"错位与剪刀"的机制，不作定量结论（见 P3-05 记录 §5）。
+#
+# 说明：P3-05 的真实算例当时用临时输入跑（未入库）；本文件是 P3-12 按当时参数
+# 补的入口，用来让 `assayer coverage` 里的命令可复跑。
+project: Si2_optics_hse
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/Si2.POSCAR
+  properties:
+    dimensionality: 3D
+    metallicity: semiconductor
+    magnetic: false
+    magnetic_order: NM
+    band_gap_ev: 1.17
+
+calculations:
+  - type: optical
+    properties: [dielectric_function]
+    policy:
+      accuracy: accurate
+platform: local

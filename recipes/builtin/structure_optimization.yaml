@@ -1,0 +1,200 @@
+# 配方：结构优化（structure_optimization）—— P0-03，P0 端到端链路的第一份配方
+#
+# 物理解法依据：设计文档 §5 映射表「结构优化」行 —— PBE(+D3)、ISIF=3、EDIFFG=-0.01。
+# 本文件是**物理知识的唯一住所**（全局判据 1）：`src/assayer/` 里不出现任何
+# 泛函/元素/展宽方式的硬编码分支；要改默认参数只改这里。
+schema: assayer.recipe/1
+
+id: structure_optimization
+version: 1.0.0
+calculation_type: structure_optimization
+description: >-
+  晶胞与原子位置全弛豫（ISIF=3），产出 CONTCAR/CHGCAR 供后续电子结构、力学、表面等
+  计算复用。ENCUT 取赝势 ENMAX 的 1.3 倍（体积弛豫需要比静态计算更高的截断）。
+
+provides:
+  - relaxed_structure
+  - total_energy
+  - forces
+  - stress
+  - converged_geometry
+
+accuracy: balanced
+method: GGA
+
+method_bias:
+  LDA: -10
+  GGA: 0
+  GGA+U: 15
+  meta-GGA: 20
+
+applicability:
+  dimensionality: [3D, 2D, 1D, 0D]
+  metallicity: [metal, semiconductor, insulator]
+  magnetic_order: [NM, FM, AFM, FiM]
+  # P5-01：同一份配方可以同时声明多个引擎（QE 的模板在 engines.qe 段）。
+  # 引擎不支持时选择器会淘汰该候选并记下原因（selector/filter.py）。
+  engine: [vasp, qe]
+  requires_prerequisite: []
+
+# ── 修饰符：材料性质 → 参数改写；每条都必须给出 reason（plan --explain 会打印）──
+modifiers:
+  - when: { contains_f: true }
+    set: { lda_u: true, ldaul: auto, ldauu: auto, lmaxmix: 6 }
+    reason: "含 f 电子：强关联 4f/5f 需 +U 修正自相互作用误差"
+
+  - when: { contains_heavy: true }
+    set: { lasph: true, lreal: false }
+    reason: "含重元素：需全势球修正（LASPH）并关闭实空间投影"
+
+  - when: { metallicity: metal }
+    set: { ismear: -5, sigma: 0.05 }
+    reason: "金属：四面体法（ISMEAR=-5，带 Blöchl 修正）避免费米面附近占据失真"
+
+  - when: { metallicity: [semiconductor, insulator] }
+    set: { ismear: 0, sigma: 0.05 }
+    reason: "半导体/绝缘体：高斯展宽（ISMEAR=0），用 -5 会人为压低总能"
+
+  - when: { band_gap_ev: ">3.0" }
+    set: { ismear: 0, sigma: 0.03 }
+    reason: "宽带隙：减小展宽以稳定 SCF，同时提示 GGA 会低估带隙（能带计算请换 HSE06）"
+
+  - when: { dimensionality: 2D }
+    set: { vacuum_thickness: 15.0, dipole_correction: true, lvtot: true }
+    reason: "二维体系：真空层 ≥15 Å 并开偶极修正，避免周期性镜像间的虚假电场"
+
+  - when: { vdw_dominated: true }
+    set: { ivdw: 11 }
+    reason: "vdW 主导体系：加 D3(BJ) 校正，否则层间距/晶格常数会明显膨胀"
+
+  - when: { num_sites: ">100" }
+    set: { lreal: true, algo: Fast }
+    reason: "大体系（>100 原子）：实空间投影 + Fast 算法，避免 SCF 内存与耗时爆炸"
+
+depends_on: []
+
+# ── VASP 渲染模板 ──
+engines:
+  vasp:
+    functional: PBE
+    fingerprint_keys: [functional, ENCUT, KPOINTS_density, LDAU, POTCAR_hash, ISIF, EDIFFG]
+    steps:
+      - name: relax_ions
+        description: 离子弛豫（固定晶胞），先拿到合理构型再放开晶胞，收敛更稳
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-6
+          NELM: 120
+          IBRION: 2
+          ISIF: 2
+          NSW: 200
+          EDIFFG: -0.01
+          ISYM: 2
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 40
+      - name: relax_cell
+        description: 放开晶胞（ISIF=3）——体积弛豫需要更高 ENCUT
+        depends_on_step: relax_ions
+        restart_from: { poscar: CONTCAR, wavecar: WAVECAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-6
+          NELM: 120
+          IBRION: 2
+          ISIF: 3
+          NSW: 200
+          EDIFFG: -0.01
+          ISYM: 2
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 40
+
+  # ── QE 渲染模板（P5-01）──
+  #
+  # 同一个配方、同一套物理意图，换一份**引擎的变量表**。两点必须知道：
+  #
+  #   1. `incar:` 这个键是历史名，语义是"**引擎输入参数**"：VASP 是 INCAR 标签，
+  #      QE 这里是 namelist 变量（`calculation`/`ecutwfc`/`conv_thr`…）。配方 schema
+  #      的四个槽位（incar/kpoints/poscar/potcar）不变，各引擎填自己的东西。
+  #   2. 共享的 `modifiers`（ISMEAR/SIGMA/LDAU/IVDW…）会被 QE 适配器**翻译**
+  #      （翻译表在 engines/plugins/qe/adapter.py）：`ismear: -5` → `occupations:
+  #      tetrahedra`（在离子弛豫上降级为 smearing 并告警）、`sigma`（eV）→ `degauss`
+  #      （Ry）、`hubbard_u`（eV）→ `Hubbard_U`（Ry）、`dispersion: D3BJ` →
+  #      `vdw_corr='grimme-d3'` + `dftd3_version=4`。只有 VASP 才有的标签
+  #      （LASPH/LREAL/ALGO/ISYM…）会被忽略并留 INFO 诊断，不静默。
+  qe:
+    functional: PBE
+    fingerprint_keys:
+      [functional, ecutwfc, ecutrho, KPOINTS_density, pseudo_hash, calculation, conv_thr, forc_conv_thr]
+    steps:
+      - name: relax_ions
+        description: 离子弛豫（calculation=relax，晶胞固定），先拿到合理构型再放开晶胞
+        incar:
+          # 语义参数：与 VASP 模板的 EDIFF/EDIFFG/NSW 同源，但由 QE 适配器换单位
+          # （conv_thr 是 Ry、forc_conv_thr 是 Ry/bohr）
+          calculation: relax
+          ecutwfc: auto
+          ecutrho: auto
+          conv_thr: auto
+          nstep: 200
+          mixing_beta: 0.7
+        kpoints:
+          scheme: auto_density
+          density: 40
+      - name: relax_cell
+        description: 放开晶胞（calculation=vc-relax）——体积弛豫同样要求更高的截断能
+        depends_on_step: relax_ions
+        # 上游结构写回本步输入（P5-04）。**与 VASP 的 `restart_from: {poscar: CONTCAR}`
+        # 语义相同、机制不同**：QE 的几何内联在 `qe.in` 里，没有"改一个文件名就生效"
+        # 的等价物。`structure: pw.out` 让平台把上游的 pw.out 拷进来，再执行引擎的
+        # `prepare: [geometry]` 把 `Begin final coordinates` 里的晶格与坐标写回本步
+        # `qe.in`。没有这一行，两步会**并行**跑，第二步从原始构型起算（P5-01 的缺陷，
+        # 2026-12-04 容器真跑时抓到）。
+        restart_from: { structure: pw.out }
+        incar:
+          calculation: vc-relax
+          ecutwfc: auto
+          ecutrho: auto
+          conv_thr: auto
+          nstep: 200
+          mixing_beta: 0.7
+        kpoints:
+          scheme: auto_density
+          density: 40
+
+validation:
+  - check: scf_converged
+  - check: ionic_converged
+    value: 0.01
+    tolerance: 0.02
+  - check: forces_below
+    value: 0.02
+    severity: warning
+  - check: volume_change_sane
+    value: 0.3
+    severity: warning
+    message: "体积变化超过 30% 需人工复核（可能选错了磁态或赝势）"
+
+parsers: [outcar_vasp]
+
+resource_profile:
+  cores_per_node: 32
+  # 配方要求的最低并行度：低于它会装不下（selector 的硬约束会淘汰该平台）
+  cores_min: 8
+  nodes_per_100_atoms: 1
+  walltime_hours_per_100_atoms: 12
+  memory_gb_per_node: 128
+
+notes:
+  - "ISIF=2 → ISIF=3 两段式：直接 ISIF=3 在初始结构较差时容易振荡或漂到错误的局部极小"
+  - "ENCUT 由引擎按 ENMAX×1.3 解析；rd 值低于 ENMAX 会被 encut_sufficiency 校验器拦下"
+  - "本配方不产出能带/DOS：电子结构请用 band_structure/dos 配方，它 depends_on 本配方"

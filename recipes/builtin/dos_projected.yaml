@@ -1,0 +1,166 @@
+# 配方：态密度 / 投影态密度（dos_projected）—— 设计文档 §5「电子结构」行（P1-08）
+#
+# 物理解法：自洽基态写出 CHGCAR → ICHARG=11 固定电荷密度、在**更密的 k 网格**上
+# 用四面体法（ISMEAR=-5）积分出 DOS/PDOS。为什么要更密的网格：DOS 是对布里渊区
+# 的积分，k 点不足会出现大量尖刺（"假的范霍夫奇点"），而总能已经收敛看不出来。
+#
+# 为什么 DOS 用四面体法而不是高斯展宽：
+#   * 四面体法（ISMEAR=-5）无人工展宽，带隙内的态密度才真的是 0；
+#   * 高斯展宽（ISMEAR=0）会把带边抹平，带隙附近出现虚假尾巴。
+#   因此本配方的半导体/绝缘体修饰符也把 ISMEAR 设为 -5（DOS 场景下这是 VASP
+#   对半导体/绝缘体的推荐做法），不使用 ISMEAR=0。
+schema: assayer.recipe/1
+
+id: dos_projected
+version: 1.0.0
+calculation_type: electronic_structure
+description: >-
+  态密度与投影态密度（LORBIT=11 + NEDOS）以及费米能级：自洽 SCF 后用
+  ICHARG=11 在密网格上非自洽积分 DOS。含 f 电子自动加 +U。
+  产出总 DOS、按元素/轨道分解的 PDOS、费米能级与磁矩。
+provides:
+  - dos
+  - pdos
+  - fermi_level
+  - band_gap
+  - magnetic_moments
+  - total_energy
+accuracy: balanced
+method: GGA
+
+method_bias:
+  LDA: -10
+  GGA: 0
+  GGA+U: 15
+  meta-GGA: 20
+  hybrid: 30
+
+applicability:
+  dimensionality: [3D, 2D, 1D, 0D]
+  metallicity: [metal, semiconductor, insulator]
+  magnetic_order: [NM, FM, AFM, FiM, para]
+  engine: [vasp]
+  requires_prerequisite: []
+
+modifiers:
+  - when:
+      contains_f: true
+    set: { lda_u: true, ldauu: auto, ldaul: auto, lmaxmix: 6 }
+    reason: "含 f 电子：4f/5f 的强关联误差会把 f 态错误地压在费米能级上（Kondo 假象），必须加 +U 才能得到正确的 f 态位置与占据"
+
+  - when:
+      contains_heavy: true
+    set: { lasph: true, lreal: false }
+    reason: "含重元素：PDOS 的轨道分解需要全势球修正（LASPH），否则 d/f 权重分配不准"
+
+  - when:
+      metallicity: metal
+    set: { ismear: -5, sigma: 0.05 }
+    reason: "金属：四面体法（ISMEAR=-5）处理费米面，金属的 DOS 才有正确的有限值"
+
+  - when:
+      metallicity: [semiconductor, insulator]
+    set: { ismear: -5, sigma: 0.05 }
+    reason: "半导体/绝缘体做 DOS：用四面体法而不是高斯展宽，否则展宽会把带隙抹平、带隙内出现假态密度"
+
+  - when:
+      band_gap_ev: ">3.0"
+    set: { ismear: -5, sigma: 0.02 }
+    reason: "宽带隙：四面体法 + 更小的展宽参数，避免把带边态抹进带隙（GGA 仍会低估带隙）"
+
+  - when:
+      dimensionality: 2D
+    set: { vacuum_thickness: 15.0, dipole_correction: true, lvtot: true }
+    reason: "二维体系：真空层 ≥15 Å 并开偶极修正，避免镜像间虚假电场改变带边与费米能级"
+
+  - when:
+      vdw_dominated: true
+    set: { ivdw: 11, dispersion: D3 }
+    reason: "vdW 主导体系：加 D3(BJ) 校正，否则层间距偏大、层间态与带边位置随之偏移"
+
+  - when:
+      num_sites: ">100"
+    set: { lreal: true, algo: Fast }
+    reason: "大体系（>100 原子）：实空间投影 + Fast 算法，避免 SCF 内存与耗时爆炸"
+
+depends_on:
+  - recipe: structure_optimization
+    outputs: [CONTCAR, CHGCAR]
+    pass_to: { poscar: CONTCAR, chgcar: CHGCAR }
+
+engines:
+  vasp:
+    functional: PBE
+    fingerprint_keys: [functional, ENCUT, KPOINTS_density, LDAU, POTCAR_hash, LORBIT, NEDOS, ICHARG]
+    steps:
+      - name: scf
+        description: 自洽基态：LORBIT=11 打开投影、LCHARG 写 CHGCAR、LWAVE 供后续复用
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-6
+          NELM: 120
+          ALGO: Normal
+          IBRION: -1
+          NSW: 0
+          ISYM: 2
+          # LORBIT=11：按元素与 l,m 分解的投影（写进 DOSCAR 的投影块，PDOS 只读它）
+          LORBIT: 11
+          NEDOS: 3000
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 48
+
+      - name: dos
+        description: 非自洽 DOS：ICHARG=11 固定基态电荷，在更密的 k 网格上做四面体积分
+        depends_on_step: scf
+        restart_from: { poscar: CONTCAR, chgcar: CHGCAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-6
+          NELM: 120
+          ALGO: Normal
+          ICHARG: 11
+          # 四面体法：DOS 不做人工展宽，带隙内才是真的 0
+          ISMEAR: -5
+          LORBIT: 11
+          # NEDOS 决定 DOS 输出的能量网格点数；3000 点足以分辨窄 d/f 峰
+          NEDOS: 3000
+          IBRION: -1
+          NSW: 0
+          ISYM: 0
+          LWAVE: false
+          LCHARG: false
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 60
+
+validation:
+  - check: scf_converged
+    message: "SCF 未收敛时 DOS 只是噪声的积分，峰位与费米能级都不可信"
+  - check: band_gap_positive_if_semiconductor
+    severity: warning
+    message: "半导体/绝缘体在 DOS 里若出现带隙内态，先检查 k 密度与 +U，而不是直接相信峰位"
+  - check: magnetic_moment_reported
+    severity: info
+    message: "顺带核对 OUTCAR 的磁矩是否与声明的磁序一致（磁态选错时 DOS 会完全不同）"
+
+parsers: [outcar_vasp, doscar_projected]
+
+resource_profile:
+  cores_per_node: 32
+  cores_min: 8
+  nodes_per_100_atoms: 1
+  walltime_hours_per_100_atoms: 8
+  memory_gb_per_node: 128
+
+notes:
+  - "LORBIT=11 是 PDOS 的前提：没有它 DOSCAR 只有总 DOS，无法判断是哪个元素/轨道贡献了带边"
+  - "NEDOS 与 k 密度是两条独立的精度轴：NEDOS 决定能量分辨（峰形），k 密度决定积分精度（峰位）；只调 NEDOS 不会让 DOS 变准"
+  - "ISMEAR=-5 要求每个方向有足够的 k 点（大超胞 Γ-only 会失败）；超胞体系请改用 ISMEAR=0 并在项目层覆盖"
+  - "费米能级取自 OUTCAR 的 E-fermi；金属的 DOS 在 E_F 处应非零，否则说明磁态或泛函选错"

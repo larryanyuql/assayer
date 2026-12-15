@@ -1,0 +1,162 @@
+# 配方：异质结（两层不同二维材料的堆叠、层间距与结合能）—— 任务清单 §6 P3-10
+#
+# 与 `vdw_structure` 的分工：那条配方管"同一种层"的块体/薄膜（ISIF=3 放开 c）；
+# 这条只管**两层不同材料**的堆叠：
+#   * 面内晶胞由 `assayer heterostructure` 做对角共格匹配得到（对称分摊失配），
+#     弛豫时**冻结面内**（ISIF=2）——面内应变是拼接时定下的，不能让它自己跑掉，
+#     否则算完的晶胞与另一层的匹配关系就变了；
+#   * c 方向留 ≥20 Å 真空，层间距完全由层间作用力决定；
+#   * 层间距对**配准**（哪套原子对着哪套）敏感 0.05–0.1 Å，所以配准是输入
+#     （`assayer heterostructure --shift`），不是猜的。
+#
+# 验收口径与 vdw_structure 相同：`assayer interlayer` 量层间距、`assayer vdw-scan`
+# 拟合独立 d0，并报结合能（相对两个单层的能量和，按原子归一）。
+schema: assayer.recipe/1
+
+id: heterostructure
+version: 1.0.0
+calculation_type: vdw
+description: >-
+  二维异质结（两层不同材料）的弛豫：面内晶胞由共格匹配给定并冻结，c 方向补 ≥20 Å
+  真空，带 D3-BJ 色散校正弛豫层间距，产出层间距、层间结合能与总能。
+provides:
+  - interlayer_spacing
+  - binding_energy
+  - equilibrium_geometry
+  - total_energy
+accuracy: balanced
+method: GGA+vdW
+
+method_bias:
+  GGA: -20
+  "GGA+vdW": 25
+  meta-GGA: 10
+  hybrid: 0
+
+applicability:
+  dimensionality: [2D]
+  metallicity: [metal, semiconductor, insulator]
+  magnetic_order: [NM, FM, AFM, FiM, para]
+  engine: [vasp]
+  conditions:
+    vdw_dominated: true
+
+modifiers:
+  # 与 vdw_structure 同理：``dispersion`` 是选择器认的语义参数，只写 ``IVDW`` 会被
+  # 判成"没有色散校正"（method_fitness → 0.25，置信度掉到阈值以下）。
+  - when:
+      vdw_dominated: true
+    set: { dispersion: D3BJ }
+    reason: "vdW 主导体系：本配方固定 D3-BJ（IVDW=12）；语义参数 dispersion 供选择器确认'色散已启用'"
+
+  - when:
+      contains_f: true
+    set: { lda_u: true, ldauu: auto, ldaul: auto, lmaxmix: 6 }
+    reason: "含 f 电子：单层的层内键长会改变，异质结的层间距与电荷转移随之偏移（两侧必须用同一套 U）"
+
+  - when:
+      contains_heavy: true
+    set: { lasph: true, lreal: false }
+    reason: "含重元素（W/Se/MoTe2 等）：全势球修正影响层间电荷分布"
+
+  - when:
+      magnetic_order: [FM, AFM, FiM]
+    set: { ispin: 2 }
+    reason: "磁性二维层（如 CrI3、Fe3GeTe2）：异质结的层间耦合会改变磁序，必须自旋极化"
+
+  - when:
+      metallicity: [semiconductor, insulator]
+    set: { ismear: 0, sigma: 0.05 }
+    reason: "半导体异质结：高斯展宽，避免四面体法在界面态的占据振荡"
+
+  - when:
+      num_sites: ">200"
+    set: { lreal: true, algo: Fast }
+    reason: "大超胞（>200 原子）：实空间投影 + Fast 算法"
+
+depends_on: []
+
+engines:
+  vasp:
+    functional: PBE
+    fingerprint_keys:
+      [functional, ENCUT, KPOINTS_density, IVDW, LUSE_VDW, GGA, PARAM1, POTCAR_hash]
+    steps:
+      - name: relax_bilayer
+        description: >-
+          层间弛豫（ISIF=2）：面内晶胞是拼接时定下的（对称应变），这里只放开离子。
+          用 ISIF=3 会让两层的面内晶格各自松弛回自己的平衡值，匹配关系随之失效
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-6
+          EDIFFG: -0.005
+          NELM: 200
+          IBRION: 2
+          ISIF: 2
+          NSW: 150
+          ISMEAR: 0
+          SIGMA: 0.05
+          IVDW: 12
+          LWAVE: false
+          LCHARG: false
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 30
+
+      - name: static
+        description: >-
+          结合能用的静态单点。两个单层的参照也必须用**同一套**（ENCUT/泛函/IVDW/k 密度），
+          否则差值里混进方法差
+        depends_on_step: relax_bilayer
+        restart_from: { poscar: CONTCAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-6
+          NELM: 200
+          IBRION: -1
+          NSW: 0
+          ISMEAR: 0
+          SIGMA: 0.05
+          IVDW: 12
+          LWAVE: false
+          LCHARG: false
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 40
+
+validation:
+  - check: scf_converged
+    message: "层间距来自弛豫后的结构；SCF 未收敛时能量与力都不可用"
+  - check: ionic_converged
+    value: 0.005
+    tolerance: 0.005
+    severity: warning
+    message: "EDIFFG=-0.005：异质结的层间距对残余力更敏感（层间没有化学键约束）"
+  - check: isif_frozen_in_plane
+    severity: error
+    message: "异质结必须 ISIF=2/4：ISIF=3 会让面内应变自己跑掉，拼接时的共格匹配失效"
+  - check: vdw_scheme_consistent
+    severity: error
+    message: "LUSE_VDW 与 IVDW 同时开会双重计数；D3 配不支持的 GGA 会 fatal"
+  - check: interlayer_gap_reported
+    severity: info
+    message: "异质结的层间距通常按**硫族-硫族间隙**报（不是层心距）：MoS2/WSe2 的层心距比间隙大 3.2 Å"
+
+parsers: [outcar_vasp]
+
+resource_profile:
+  cores_per_node: 32
+  cores_min: 8
+  nodes_per_100_atoms: 1
+  walltime_hours_per_100_atoms: 18
+  memory_gb_per_node: 128
+
+notes:
+  - "拼接：`assayer heterostructure --bottom MoS2.vasp --top WSe2.vasp --gap 3.7 --vacuum 20 --shift 0 0`；晶格失配由工具对称分摊，超过 --max-strain 直接拒绝"
+  - "面内配准（shift）改变层间距 0.05–0.1 Å：石墨烯/h-BN 的 B 对上 C、N 对上 C 是两种不同的基态，正式计算要按物理配准给 shift"
+  - "结合能 = E(异质结) − E(单层1) − E(单层2)，按原子归一；三个计算的 ENCUT/泛函/IVDW/k 密度必须一致（`assayer interlayer --reference` 只负责减，不负责核对设置）"
+  - "层间距优先按间隙（两层最近原子平面的距离）报：单原子层的层心距等于间隙，TMD 的层心距包含 3 Å 的层内厚度"

@@ -1,0 +1,33 @@
+# 示例计算请求：**QE（pw.x）** 跑 2 原子 Si 原胞的结构优化（P5-01）
+#
+# 同一份材料、同一个计算类型，只是换平台——平台配置决定引擎（`engine: qe`）。
+# 用法（本机没有 QE，所以只做规划与渲染；真提交见文末）：
+#
+#   assayer plan   examples/Si2_relax_qe.yaml --explain
+#   assayer submit examples/Si2_relax_qe.yaml --dry-run
+#   assayer submit examples/Si2_relax_qe.yaml --yes      # 需要装了 pw.x 的机器
+#
+# 它验证的是**插件位**：配方 `structure_optimization` 的 `engines.qe` 段被选中、
+# `qe.in` 由 `engines/plugins/qe/input.py` 渲染、作业脚本由运行规范生成，
+# 而 `selector/` `planner/` `state/` 一行没改（`lint-imports` 8 契约 0 broken）。
+project: Si2_qe_demo
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/Si2.POSCAR
+  properties:
+    dimensionality: 3D
+    metallicity: semiconductor      # 半导体 → 配方命中 ismear/sigma 修饰符（QE 侧译成 smearing/degauss）
+    magnetic: false
+    magnetic_order: NM
+    band_gap_ev: 1.17
+
+calculations:
+  - type: structure_optimization
+    options:
+      relax_ions: true
+      relax_cell: true
+
+# 引擎由**平台配置**决定（qe_local.yaml 里 `engine: qe`）。
+# 真集群上把这份平台配置换成 `engine: qe` + 真实 host/executables/PSEUDO_ROOT 即可。
+platform: qe_local

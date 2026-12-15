@@ -1,0 +1,272 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "assayer"
+# 版本号与 src/assayer/__init__.py 的 __version__ 必须一致（tests/test_cli_version.py 钉住）。
+version = "0.2.1"
+description = "配方驱动的材料 DFT 编译与验收系统（验方 / Assayer）"
+readme = "README.md"
+# 口径由钉版依赖决定：requirements-lock.txt 里的 contourpy 1.4.0 要求 Python >= 3.12
+# （3.11 解析直接失败），所以这里与 CI 矩阵都只保留验证过的 3.12。
+# 要支持 3.11 / 3.13，需按 Python 版本分别生成锁文件并各自跑通质量门后再放开。
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Assayer Authors" }]
+keywords = ["dft", "vasp", "materials", "hpc", "slurm"]
+classifiers = [
+  "Programming Language :: Python :: 3.12",
+]
+
+# 运行依赖：设计文档 §9.1
+dependencies = [
+  "pymatgen>=2024.5.1",
+  "ase>=3.22",
+  "pydantic>=2.6",
+  "pyyaml>=6.0",
+  "jinja2>=3.1",
+  "typer>=0.12",
+  "rich>=13.7",
+  "asyncssh>=2.14",
+  "keyring>=25.0",
+  "matplotlib>=3.8",
+]
+
+[project.optional-dependencies]
+# 开发依赖：设计文档 §9.1
+dev = [
+  "pytest>=8.0",
+  "pytest-asyncio>=0.23",
+  "pytest-cov>=5.0",
+  "ruff>=0.5",
+  "mypy>=1.10",
+  "pre-commit>=3.7",
+  "import-linter>=2.0",
+]
+
+[project.scripts]
+assayer = "assayer.cli.main:app"
+
+# ---------------------------------------------------------------------------
+# hatchling：src 布局
+# ---------------------------------------------------------------------------
+[tool.hatch.build.targets.wheel]
+packages = ["src/assayer"]
+
+# 内置配方库在仓库根（与 src/ 平级），不属于 Python 包，但 **wheel 必须带上它**：
+# 装完后 registry/loader.py 找不到仓库锚点，会回退到包数据 <site-packages>/assayer/recipes/builtin。
+# 少了这一段，装 wheel 后 `assayer recipes list` 是 0 个配方（0.1.0 首次发布踩过，2026-12-05 重打包修掉）。
+[tool.hatch.build.targets.wheel.force-include]
+"recipes" = "assayer/recipes"
+
+[tool.hatch.build.targets.sdist]
+# 发布包要能"拿到源码就该能复验"：配方库、算例、容器定义、钉版依赖清单、变更记录都在里面。
+include = [
+  "src/assayer",
+  "tests",
+  "recipes",
+  "examples",
+  "containers",
+  "coverage.yaml",
+  "constraints.txt",
+  "requirements-lock.txt",
+  "README.md",
+  "CHANGELOG.md",
+]
+
+# ---------------------------------------------------------------------------
+# ruff：lint + format
+# ---------------------------------------------------------------------------
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests"]
+extend-exclude = [".venv", "build", "dist"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM", "RUF"]
+ignore = [
+  "E501",   # 行宽交给 formatter
+  "RUF001", # 中文字符串里的全角标点是有意的
+  "RUF002",
+  "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Typer 的惯用法就是"在默认参数里调用 typer.Option/Argument"，这是它的 API 约定
+"src/assayer/cli/main.py" = ["B008"]
+# 测试里断言"抛出某个领域异常"时用宽松类型就够了（精确类型会让测试绑死实现细节）
+"tests/*" = ["B011", "B017"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["assayer"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+# ---------------------------------------------------------------------------
+# mypy
+# ---------------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.10"
+files = ["src"]
+strict = false
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+warn_return_any = true
+no_implicit_optional = true
+check_untyped_defs = true
+disallow_untyped_defs = false
+show_error_codes = true
+exclude = ["^build/", "^dist/"]
+
+[[tool.mypy.overrides]]
+module = ["pymatgen.*", "ase.*", "asyncssh.*", "ruamel.*", "yaml"]
+ignore_missing_imports = true
+
+# ---------------------------------------------------------------------------
+# pytest
+# ---------------------------------------------------------------------------
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+asyncio_mode = "auto"
+# Windows 控制台/管道的默认代码页是 cp936，pytest 捕获输出会把中文变乱码
+# （断言里含中文的测试会因此失败）。用 env 变量在解释器启动时就定好编码。
+env = { PYTHONIOENCODING = "utf-8" }
+# pytest 默认把临时目录建在 rootdir 下（`pytest-of-<user>/`）——那会把上百 MB
+# 运行态留在仓库里，且很容易被 `git add -A` 扫进去（踩过）。这里显式挪走。
+addopts = "-ra --strict-markers --strict-config --basetemp=.pytest-tmp"
+markers = [
+  "benchmark: 小体系基准算例断言（能量/带隙容差）",
+  "network: 需要真实远端主机（默认不跑）",
+]
+
+[tool.coverage.run]
+source = ["src/assayer"]
+branch = true
+
+# ---------------------------------------------------------------------------
+# import-linter：把设计文档 §2.1 的依赖方向写成 CI 断言（任务 T0-05）
+# ---------------------------------------------------------------------------
+[tool.importlinter]
+root_packages = ["assayer"]
+
+[[tool.importlinter.contracts]]
+name = "models 是地基：零内部依赖"
+type = "forbidden"
+source_modules = ["assayer.models"]
+forbidden_modules = [
+  "assayer.registry",
+  "assayer.selector",
+  "assayer.planner",
+  "assayer.engines",
+  "assayer.platforms",
+  "assayer.state",
+  "assayer.analysis",
+  "assayer.cli",
+  "assayer.config",
+]
+
+[[tool.importlinter.contracts]]
+name = "registry/config 只能依赖 models"
+type = "forbidden"
+source_modules = ["assayer.registry", "assayer.config"]
+forbidden_modules = [
+  "assayer.selector",
+  "assayer.planner",
+  "assayer.engines",
+  "assayer.platforms",
+  "assayer.state",
+  "assayer.analysis",
+  "assayer.cli",
+]
+
+[[tool.importlinter.contracts]]
+name = "selector 只能依赖 models/registry/config"
+type = "forbidden"
+source_modules = ["assayer.selector"]
+forbidden_modules = [
+  "assayer.planner",
+  "assayer.engines",
+  "assayer.platforms",
+  "assayer.state",
+  "assayer.analysis",
+  "assayer.cli",
+]
+
+[[tool.importlinter.contracts]]
+name = "planner 不能依赖 engines/platforms/state/analysis/cli"
+type = "forbidden"
+source_modules = ["assayer.planner"]
+forbidden_modules = [
+  "assayer.engines",
+  "assayer.platforms",
+  "assayer.state",
+  "assayer.analysis",
+  "assayer.cli",
+]
+
+[[tool.importlinter.contracts]]
+name = "engines 不能依赖 selector/planner/platforms/state/analysis/cli"
+type = "forbidden"
+source_modules = ["assayer.engines"]
+forbidden_modules = [
+  "assayer.selector",
+  "assayer.planner",
+  "assayer.platforms",
+  "assayer.state",
+  "assayer.analysis",
+  "assayer.cli",
+]
+
+[[tool.importlinter.contracts]]
+name = "platforms 不能依赖 engines/selector/planner/state/analysis/cli"
+type = "forbidden"
+source_modules = ["assayer.platforms"]
+forbidden_modules = [
+  "assayer.engines",
+  "assayer.selector",
+  "assayer.planner",
+  "assayer.state",
+  "assayer.analysis",
+  "assayer.cli",
+]
+
+[[tool.importlinter.contracts]]
+name = "state 只能依赖 models：不能依赖 registry/config/selector/planner/engines/platforms/analysis/cli"
+type = "forbidden"
+source_modules = ["assayer.state"]
+forbidden_modules = [
+  "assayer.registry",
+  "assayer.config",
+  "assayer.selector",
+  "assayer.planner",
+  "assayer.engines",
+  "assayer.platforms",
+  "assayer.analysis",
+  "assayer.cli",
+]
+
+[[tool.importlinter.contracts]]
+name = "analysis 不能依赖 registry/config/selector/planner/engines/platforms/cli"
+type = "forbidden"
+source_modules = ["assayer.analysis"]
+forbidden_modules = [
+  "assayer.registry",
+  "assayer.config",
+  "assayer.selector",
+  "assayer.planner",
+  "assayer.engines",
+  "assayer.platforms",
+  "assayer.cli",
+]
+
+# ---------------------------------------------------------------------------
+# coverage 报告
+# ---------------------------------------------------------------------------
+[tool.coverage.report]
+exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedError"]

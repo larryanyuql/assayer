@@ -1,0 +1,33 @@
+# 分级筛选示例（P4-04）：先 GGA 粗筛 → 只让通过筛选的材料升级到生产精度
+#
+# 与平铺批次（examples/batch_si.yaml）的区别只有一处：这里**没有** template: / calculations:，
+# 每个阶段算什么由工作流文档声明（batch.workflow 指向它）。两条命令：
+#
+#   assayer workflow list                                   # 有哪些工作流、阶段与筛选规则
+#   assayer workflow plan examples/batch_high_throughput.yaml
+#       → 逐条规划第一阶段，并把粗筛参数与升级阶段的参数并排摊开（不提交、不连远端）
+#   assayer workflow run  examples/batch_high_throughput.yaml --yes --wait --poll-interval 10
+#       → 粗筛跑完 → 按 screen 判定 → 通过的材料升级 → 写工作流报告
+#   assayer workflow run  examples/batch_high_throughput.yaml --yes --no-wait
+#       → 只提交粗筛；之后再跑同一条命令（不带 --no-wait）就会接着筛选与升级
+#   assayer results --all                                   # 看结果；粗筛与升级的差别在解析后参数里
+#
+# 说明：
+#   * materials / platform / policy 与平铺批次完全同义（同一套展开、去重与配额）；
+#   * 阶段与筛选规则在 recipes/builtin/workflows/high_throughput.yaml（可被
+#     $PROJECT/.assayer/recipes/workflows/ 覆盖）；
+#   * 工作流报告默认写 $PROJECT/.assayer/workflows/<批次>-<时间>.json，含每阶段的
+#     run_id、解析后参数、逐条筛选判定（规则 + 实测值）与升级去向。
+batch:
+  materials:
+    - path: ../tests/fixtures/structures/Si2.POSCAR
+      id: silicon
+      properties: {metallicity: semiconductor}
+    - path: ../tests/fixtures/structures/Al1.POSCAR
+      id: aluminium
+      properties: {metallicity: metal}
+  workflow: ../recipes/builtin/workflows/high_throughput.yaml
+  platform: local
+  policy:
+    max_parallel_jobs: 4
+    on_error: continue

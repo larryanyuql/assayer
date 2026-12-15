@@ -1,0 +1,23 @@
+# assayer 开发环境依赖（与 pyproject.toml 的 [project.dependencies] / dev 保持一致）
+#
+# 为什么另存一份：本机 pip 解析大依赖树时容易长时间无输出，分步安装更可诊断；
+# 同时给 T0-02「依赖清单与版本锁定」留下一份可直接复现的清单。
+# 版本区间与 pyproject.toml 相同——两者不一致时以 pyproject.toml 为准。
+pymatgen>=2024.5.1
+ase>=3.22
+pydantic>=2.6
+pyyaml>=6.0
+jinja2>=3.1
+typer>=0.12
+rich>=13.7
+asyncssh>=2.14
+matplotlib>=3.8
+
+# 开发依赖
+pytest>=8.0
+pytest-asyncio>=0.23
+pytest-cov>=5.0
+ruff>=0.5
+mypy>=1.10
+pre-commit>=3.7
+import-linter>=2.0

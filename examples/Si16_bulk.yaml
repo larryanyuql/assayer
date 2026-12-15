@@ -1,0 +1,27 @@
+# 示例计算请求：Si 超胞（16 原子，2×2×2 原胞）的总能 —— 缺陷计算用的体相参考（P3-02）
+#
+# 为什么用 **16 原子超胞**而不是原胞：缺陷形成能里的 E_bulk 必须与缺陷超胞
+# **同一个晶胞、同一套 k 点采样**，否则两边的布里渊区采样不一致（差几十 meV）。
+# 为什么 16 原子而不是 64：本轮的判据是"流程与势能对齐算得对"，不是发表级数值；
+# 64 原子会把一次验证拖成通宵作业。
+#
+# 用法：
+#   assayer submit examples/Si16_bulk.yaml --yes
+#   assayer status --poll ; assayer fetch
+project: P3_02_Si16_bulk
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/Si2x2x2.POSCAR
+  properties:
+    dimensionality: 3D
+    metallicity: semiconductor
+    band_gap_ev: 0.61
+    magnetic: false
+    magnetic_order: NM
+
+calculations:
+  - type: stability
+    properties: [total_energy]
+
+platform: local

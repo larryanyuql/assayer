@@ -1,0 +1,40 @@
+# 示例计算请求：石墨烯/h-BN 双层异质结的层间距（P3-10 vdW 主导体系验收）
+#
+# 结构来源：`assayer heterostructure --bottom graphene.vasp --top hbn.vasp
+#            --gap 3.35 --vacuum 20 --shift 0.333 0.667`
+# 生成后的晶胞已经含两层与 20 Å 真空，面内应变（各 ±0.87%）是拼接时定下的。
+#
+# 物理要点：
+#   * `dimensionality: 2D` + `vdw_dominated: true`：二维体系补真空、**冻结面内**
+#     （`ISIF=2`）——用 `ISIF=3` 会让两层的面内晶格各自松回自己的平衡值，匹配失效。
+#   * 层间距按**间隙**（两层最近原子平面的距离）报：本体系 = 层心距 = 3.350 Å
+#     （shift 0.333 0.667 是基态配准；AA 配准会大 0.18 Å）。
+#   * 结合能要两个单层的参照，且**必须用同一套** ENCUT/泛函/IVDW/k 密度：
+#     `assayer interlayer run:<id> --reference <单层目录>`。
+#
+# 用法（test-host 是占位平台名，换成你的平台）：
+#   # 2D 双层会让 heterostructure 与 vdw_structure 拿到同样的分（221.9 vs 221.9），
+#   # 选择器**拒绝静默选择**（分差 0 < 25）——这正是设计意图：两条配方都能算，
+#   # 由人决定用哪条（异质结的 ISIF=2 vs 块体的 ISIF=3）。
+#   assayer plan   examples/grhbn_heterostructure.yaml --select recipe=heterostructure --explain
+#   assayer submit examples/grhbn_heterostructure.yaml --select recipe=heterostructure --yes
+#   assayer status --poll ; assayer fetch
+#   assayer interlayer run:<id>@relax_bilayer --reference <石墨烯单层目录> --plot out/grhbn.png
+project: P3_10_grhbn_heterostructure
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/grhbn_bilayer.POSCAR
+  properties:
+    dimensionality: 2D
+    metallicity: semiconductor
+    band_gap_ev: 0.0
+    magnetic: false
+    magnetic_order: NM
+    vdw_dominated: true
+
+calculations:
+  - type: vdw
+    properties: [interlayer_spacing, binding_energy]
+
+platform: local

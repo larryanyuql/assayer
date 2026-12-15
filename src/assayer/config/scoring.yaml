@@ -1,0 +1,56 @@
+# 选择器打分权重（设计文档 §3.2.2）——权重必须来自配置文件，不得硬编码（P1-05 判据）
+#
+# ── 怎么读这份配置 ───────────────────────────────────────────────────────────
+# 总分 = Σ 权重ᵢ × 因子ᵢ − Σ 惩罚ⱼ，因子归一化到 [0, 1]，惩罚是绝对值扣分。
+# 置信度 = 最高分 / 理论最高分（= 全部权重之和，见 decision.normalize_by）。
+#
+# ⚠️ 两条校准说明（改之前先读，否则会误伤"本来正确的默认选择"）：
+#
+# 1. **method_fitness 的地板不是 1.0**：配方想表达的往往是"相对阶梯的偏好"
+#    （GGA 打底、hybrid 加分），而不是"GGA 完全不可用"。所以 method_bias 经
+#    `method_bias_scale` 映射到 [floor, 1.0]。若把 floor 设成 1.0，阶梯就失效；
+#    若设成 0，一个"完全正确但用 GGA 打底"的配方也会把置信度压到阈值以下。
+#    实测（Si 2 原子原胞、structure_optimization 用 GGA）：floor=0.75 时
+#    置信度 0.85，稳稳通过；floor 再低就会在阈值附近抖动。
+# 2. **置信度阈值按绝对分数归一化**：惩罚项会把最高分往下拉（这是有意的——
+#    有风险的配方本来就该显得没那么可信），所以阈值不能贴着实测值设。
+#    改权重后请重跑 `tests/test_selector.py::test_decision_selects_when_one_candidate_dominates`。
+schema: assayer.scoring/1
+
+version: 2
+
+# 各项 = 系数 × 归一化因子 f ∈ [0, 1]
+weights:
+  method_fitness: 100        # 泛函阶梯与材料特征匹配（主导项）
+  recipe_coverage: 60        # 目标性质覆盖度
+  accuracy_alignment: 25     # fast|balanced|accurate 与配方精度对齐
+  platform_fit: 20           # 内存/并行/walltime 是否装得下
+  cache_reuse: 15            # 已缓存前置作业越多越省机时
+  preference_match: 10       # 课题组偏好（defaults.yaml / 平台 preferences）
+
+penalties:
+  missing_prerequisite: 40
+  license_or_memory_risk: 30
+  unsupported_engine: 100
+  unvalidated_recipe: 25
+
+# 置信度与"拒绝静默选择"阈值（设计文档 §3.2.2）
+decision:
+  confidence_threshold: 0.72      # 最高分低于归一化阈值 → 要求 --select
+  top_gap_threshold: 25.0         # 前两名分差小于此值 → 输出对比表，要求 --select
+  normalize_by: max_abs_score     # 置信度归一化方式：max_abs_score | max_score
+
+# 方法阶梯偏置（配方 method_bias 未显式给出时的默认值）
+method_bias_defaults:
+  LDA: -10
+  GGA: 0
+  GGA+U: 15
+  meta-GGA: 20
+  hybrid: 30
+  GW: 50
+
+# method_bias → [floor, 1.0] 的归一化范围（见上面校准说明 1）
+method_bias_scale:
+  floor: 0.75
+  span: 40.0          # 偏置达到 floor 参考 + span 时记满分（hybrid=30 / GW=50 都封顶）
+  reference: -10.0    # 该偏置对应 floor（LDA 的位置）

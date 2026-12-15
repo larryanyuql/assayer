@@ -1,0 +1,81 @@
+ vasp.6.5.0 16Dec24 (build Dec 11 2025 13:43:48) gamma-only                      
+ executed on             LinuxGNU date 2026.11.25  10:23:11
+ running    8 mpi-ranks, with    1 threads/rank, on    1 nodes
+ distrk:  each k-point on    8 cores,    1 groups
+ distr:  one band on NCORE=   4 cores,    2 groups
+
+
+--------------------------------------------------------------------------------------------------------
+
+
+ INCAR:
+   SYSTEM = O2 triplet
+   PREC = Accurate
+   ENCUT = 400
+   EDIFF = 1.0E-6
+   NELM = 200
+   IBRION = -1
+   NSW = 0
+   ISMEAR = 1
+   SIGMA = 0.1
+   ISYM = 2
+   ISPIN = 2
+   MAGMOM = 2 2
+   LWAVE = .FALSE.
+   LCHARG = .TRUE.
+   NCORE = 4
+
+ POTCAR:    PAW_PBE O 08Apr2002                   
+ POTCAR:    PAW_PBE O 08Apr2002                   
+   SHA256 =  818f92134a0a090dccd8ba1447fa70422a3b330e708bb4f08108d8ae51209ddf O/POTCAR              
+   COPYR  = (c) Copyright 08Apr2002 Georg Kresse                                                    
+   COPYR  = This file is part of the software VASP. Any use, copying, and all other rights are regul
+   COPYR  = If you do not have a valid VASP license, you may not use, copy or distribute this file. 
+   VRHFIN =O: s2p4                                                                                  
+   LEXCH  = PE                                                                                      
+   EATOM  =   432.3788 eV,   31.7789 Ry                                                             
+                                                                                                    
+   TITEL  = PAW_PBE O 08Apr2002                                                                     
+   LULTRA =        F    use ultrasoft PP ?                                                          
+   IUNSCR =        1    unscreen: 0-lin 1-nonlin 2-no                                               
+   LREAL  =      F    real-space projection
+   NLSPLINE    = F    spline interpolate recip. space projectors
+   LCOMPAT=      F    compatible to vasp.4.4
+   GGA_COMPAT  = T    GGA compatible to vasp.4.4-vasp.4.6
+   LMAXPAW     = -100 max onsite density
+   LMAXMIX     =    2 max onsite mixed and CHGCAR
+   NSW    =      0    number of steps for IOM
+   NBLOCK =      1;   KBLOCK =      1    inner block; outer block 
+   IBRION =     -1    ionic relax: 0-MD 1-quasi-New 2-CG
+   NFREE  =      0    steps in history (QN), initial steepest desc. (CG)
+   ISIF   =      2    stress and relaxation
+ 
+ POSITION                                       TOTAL-FORCE (eV/Angst)
+ -----------------------------------------------------------------------------------
+      5.00000      5.00000      5.62298         0.000000      0.000000     -0.804391
+      5.00000      5.00000      4.37702        -0.000000     -0.000000      0.804391
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =        -9.83058543 eV
+
+  energy  without entropy=       -9.83638334  energy(sigma->0) =       -9.83251807
+   grid                                    :      32780. kBytes
+   one-center                              :          3. kBytes
+   wavefun                                 :        432. kBytes
+ 
+  
+  
+ General timing and accounting informations for this job:
+ ========================================================
+  
+                  Total CPU time used (sec):       17.057
+                            User time (sec):       14.919
+                          System time (sec):        2.138
+                         Elapsed time (sec):       17.184
+  
+                   Maximum memory used (kb):      129284.
+                   Average memory used (kb):          N/A
+  
+                          Minor page faults:       214995
+                          Major page faults:            8
+                 Voluntary context switches:          315

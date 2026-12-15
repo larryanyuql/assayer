@@ -1,0 +1,107 @@
+{#- 提交脚本的公共主体（P5-02）：SLURM / PBS / LSF 三个模板 include 它。
+
+为什么抽出来：调度器之间**只差头部指令与工作目录的取法**；主体（状态心跳、环境准备、
+POTCAR 拼装、上游产物就位、运行、收敛判据、摘要、退出码）三者必须**逐字一致**，
+否则"SLURM 上算得对、PBS 上收敛判据丢了"这类事故只在某条路径上出现。
+每个模板负责：① 头部资源指令；② 定义 ``ASSAYER_WORKDIR``；③ ``job_id_echo``。
+-#}
+{#- 导出路径的口径（PL-1）：双引号内 `~` 不展开，而 `$HOME` 会由远端 shell 展开。
+    开头的 `~` 换成 `$HOME`，与 local 适配器的 `_exportable_remote_path`、探针的
+    `_expand_remote_path` 保持同一语义（不换的话 `potcar_root: ~/potcars` 会在作业
+    脚本里留下字面量 `~/potcars`，POTCAR 拼装直接 EXIT_CODE=3）。 -#}
+{% macro remote_export_path(value) -%}
+{%- if value.startswith('~') -%}$HOME{{ value[1:] }}{%- else -%}{{ value }}{%- endif -%}
+{%- endmacro %}
+set -u
+{{ workdir_comment }}
+ASSAYER_WORKDIR={{ workdir_expr }}
+cd "$ASSAYER_WORKDIR" || { echo "无法进入工作目录 $ASSAYER_WORKDIR" >&2; exit 2; }
+
+# ── 时间戳与环境自检（写入 .assayer_status，供三源交叉判定） ──
+{
+  echo "STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  echo "HOST=$(hostname)"
+  {{ job_id_echo }}
+  echo "ASSAYER_STEP_ID={{ step.id }}"
+  echo "ASSAYER_ENGINE={{ engine }}"
+  echo "ASSAYER_SCHEDULER={{ scheduler }}"
+  echo "ASSAYER_TEMPLATE_VERSION=1"
+} > .assayer_status
+
+{% if module_purge %}
+module purge
+{% endif %}
+{% for script in source_scripts %}
+source {{ script }}
+{% endfor %}
+{% for module in modules %}
+module load {{ module }}
+{% endfor %}
+{% for key, value in env_vars.items() %}
+export {{ key }}="{{ value }}"
+{% endfor %}
+{% if potcar_root %}
+export POTCAR_ROOT="{{ remote_export_path(potcar_root) }}"
+{% endif %}
+{% if pseudo_root %}
+export PSEUDO_ROOT="{{ remote_export_path(pseudo_root) }}"
+{% endif %}
+{% if scratch_dir %}
+export ASSAYER_SCRATCH="{{ remote_export_path(scratch_dir) }}"
+{% endif %}
+
+{% if potcar_prepare %}
+# ── 赝势：本地未持有 POTCAR 时，在计算前按 POTCAR.manifest.json 精确拼装 ──
+# 清单驱动（不是模糊 find）：库里有 PAW_PBE/Si/POTCAR 也有 PAW_LDA/Si_GW/POTCAR，
+# 模糊匹配会挑错泛函而 VASP 不报错。元素顺序严格照清单（与 POSCAR 物种顺序一致）。
+# 只有**需要拼装**的引擎（VASP）才有这一段：QE 的 UPF 由输入里的 pseudo_dir 直接引用。
+if [ ! -s POTCAR ]; then
+python3 - <<'ASSAYER_POTCAR_ASSEMBLY'
+{{ potcar_assembly_program }}
+ASSAYER_POTCAR_ASSEMBLY
+# PL-3：拼装失败必须停在 3，不能继续跑一个没有 POTCAR 的引擎（否则 VASP 报的是
+# 一堆无关错误，证据指向错方向）。拼装程序自己已写 EXIT_CODE=3；这里只在它没写成
+# （如解释器/语法错误）时补写，避免 read_heartbeat 永远"仍在运行"。
+ASSAYER_POTCAR_EXIT=$?
+if [ "$ASSAYER_POTCAR_EXIT" -ne 0 ]; then
+  if ! grep -q "^EXIT_CODE=" .assayer_status 2>/dev/null; then
+    { echo "EXIT_CODE=3"; echo "FINISHED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"; } >> .assayer_status
+  fi
+  exit 3
+fi
+fi
+{% endif %}
+
+# ── 计算本体（命令、输出文件、收敛判据全部来自引擎的运行规范，P5-01） ──
+{% if prepare_lines %}
+{{ prepare_lines | join('\n') }}
+{% endif %}
+ASSAYER_EXEC="{{ executable }}"
+ASSAYER_LAUNCH="{{ launcher }}"
+set +e
+$ASSAYER_LAUNCH $ASSAYER_EXEC {{ arguments }} > {{ stdout }} 2>&1
+ASSAYER_EXIT=$?
+set -e
+
+{
+  echo "EXIT_CODE=$ASSAYER_EXIT"
+  echo "FINISHED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  echo "ELAPSED_SECONDS=${SECONDS:-0}"
+{{ convergence_block }}
+  echo "CONVERGED=$ASSAYER_CONVERGED"
+{% if version_probe %}
+  {{ version_probe }}
+{% endif %}
+} >> .assayer_status
+
+# 汇总日志（落证：把关键行留在小文件里，避免拉回整个输出）
+{{ summary_block | join('\n') }}
+
+{% if scratch_files %}
+# 把结果目录里的关键产物复制到 scratch（若配置了），避免 home 配额被打满
+if [ -n "${ASSAYER_SCRATCH:-}" ] && [ -d "${ASSAYER_SCRATCH}" ]; then
+  cp -f {{ scratch_files }} "${ASSAYER_SCRATCH}/" 2>/dev/null || true
+fi
+{% endif %}
+
+exit $ASSAYER_EXIT

@@ -1,0 +1,33 @@
+# 示例计算请求：带电 Si 空位 V_Si^+1（16 原子超胞去掉 1 个原子）（P3-02）
+#
+# 带电 = 少一个电子：配方写 `NELECT: auto`，引擎按 Σ n_i·ZVAL_i − q 解析成
+# 15×4 − 1 = 59（ZVAL 取自赝势抬头，Si=4）。校验办法：OUTCAR 回显的 NELECT
+# 减去体相超胞的 NELECT 应等于 Σ Δn·ZVAL − q = −4 − 1 = −5。
+#
+# 形成能还要两项：
+#   * 势能对齐 ΔV：带电超胞与参考（同几何的中性缺陷或完美超胞）的远场静电势差。
+#     配方为此写 LVTOT/LVHAR，`assayer fetch --files LOCPOT` 拉回后用
+#     `assayer stability defect --align-window` 算；
+#   * 有限尺寸修正 E_corr：Makov-Payne 一阶项（`--epsilon`）或外部算好的值。
+#
+# 用法：
+#   assayer submit examples/Si15vac_qp1.yaml --yes
+#   assayer status --poll ; assayer fetch <run_id> --files LOCPOT
+project: P3_02_Si15vac_qp1
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/Si15_vac.POSCAR
+  properties:
+    dimensionality: 3D
+    metallicity: semiconductor
+    band_gap_ev: 0.61
+    magnetic: false
+    magnetic_order: NM
+    charge_state: 1
+
+calculations:
+  - type: stability
+    properties: [defect_formation_energy]
+
+platform: local

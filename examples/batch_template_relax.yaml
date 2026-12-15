@@ -1,0 +1,14 @@
+# 批量请求模板（被 examples/batch_si.yaml 引用）
+#
+# 批量入口会把这里的 material 段**忽略**、逐条换成 batch 里的材料；
+# 其余字段（calculations / policy / platform / project）原样沿用到每条请求——
+# 与单条 `assayer plan` 的请求文档是同一份 schema。
+project: batch_si_demo
+
+calculations:
+  - type: structure_optimization
+    options:
+      relax_ions: true
+      relax_cell: true
+
+platform: local

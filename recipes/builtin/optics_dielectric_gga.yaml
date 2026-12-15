@@ -1,0 +1,156 @@
+# 配方：介电函数 / 光学性质（GGA 筛档，optics_dielectric_gga）—— P3-05
+#
+# 与 optics_dielectric.yaml（HSE06，accurate）的**唯一区别是泛函**：
+# 这一档用 GGA(+U) 做粗筛/大批量，HSE06 那一档做定量。为什么两档都要：
+#   * GGA 的带隙低估 0.5–1 eV，吸收边整体红移；但 ε(ω) 的形状、峰位（E₁/E₂）、
+#     静态介电常数在剪刀修正之后通常能到 10% 以内（实测 Si：ε∞ 13.52 → 剪刀
+#     +0.83 eV 后 11.25，实验 11.9；GaAs：14.70 → 10.90，实验 10.9）；
+#   * HSE06 把剪刀量压到 0.1–0.3 eV，但成本高一个数量级（含大量空带 + 密集 k 网格）。
+# 所以流程是"GGA 出谱 + 剪刀对齐 → HSE06 复核少数候选"。
+#
+# 与 "带隙错位" 的关系（验收标准点名的那条）：
+#   独立粒子 ε₂ 的起点是**直接**跃迁阈值。间接带隙材料（Si、Ge）的实验吸收边
+#   在基本带隙处，但那是声子辅助的弱吸收，LOPTICS 不含 —— 拿 Si 的 ε₂ 起点
+#   跟 1.17 eV 比就是比错了对象。`assayer optics --reference-gap` 默认对直接带隙
+#   定义剪刀量，并把这个前提写进 JSON 的 gap.notes。
+#
+# 精度要点（都实测过，2026-11-23）：
+#   1. NBANDS：nbands_factor: 2.5（默认 auto 只有 1.5× 占据带）；
+#   2. NEDOS=20000：OUTCAR 只印 NEDOS/10 行；2000 → 0.4 eV 步长会把 ε₂ 峰
+#      削低 11%、KK 反演偏差 16%；20000 → 0.04 eV，KK 偏差 0.12%；
+#   3. SIGMA ≪ CSHIFT；LOPTICS 与 ISMEAR=-2 不兼容。
+schema: assayer.recipe/1
+
+id: optics_dielectric_gga
+version: 1.0.0
+calculation_type: optical
+description: >-
+  GGA 筛档的介电函数：一次静态 SCF + LOPTICS 求 ε(ω)，产出 ε₁/ε₂、吸收系数、
+  折射率与静态介电常数。用于大批量粗筛，定量吸收边请用 optics_dielectric（HSE06）
+  或 `assayer optics --reference-gap` 做剪刀对齐。含 f 电子自动加 +U。
+provides:
+  - dielectric_function
+  - absorption_coefficient
+  - refractive_index
+  - band_gap
+  - fermi_level
+  - total_energy
+accuracy: balanced
+method: GGA
+
+method_bias:
+  LDA: -10
+  GGA: 0
+  GGA+U: 15
+  meta-GGA: 20
+  hybrid: 30
+
+applicability:
+  dimensionality: [3D, 2D, 1D, 0D]
+  metallicity: [metal, semiconductor, insulator]
+  magnetic_order: [NM, FM, AFM, FiM, para]
+  engine: [vasp]
+  requires_prerequisite: [structure_optimization]
+
+modifiers:
+  - when:
+      contains_f: true
+    set: { lda_u: true, ldauu: auto, ldaul: auto, lmaxmix: 6 }
+    reason: "含 f 电子：关联误差会把 f 态错误地放进带隙（决定吸收边位置），GGA+U 才能让 f 态离开带边"
+
+  - when:
+      contains_heavy: true
+    set: { lasph: true, lreal: false }
+    reason: "含重元素：全势球修正（LASPH）影响带边与跃迁矩阵元；重元素的 SOC 会改变带边简并度"
+
+  - when:
+      metallicity: metal
+    set: { ismear: -5, sigma: 0.05 }
+    reason: "金属：四面体法（ISMEAR=-5）。注意 LOPTICS 只给带间跃迁，金属的 ε(ω) 还缺 Drude 项（见 notes）"
+
+  - when:
+      metallicity: [semiconductor, insulator]
+    set: { ismear: 0, sigma: 0.01 }
+    reason: "半导体/绝缘体：SIGMA 必须远小于 CSHIFT（0.1 eV），否则高斯展宽与 KK 的洛伦兹展宽叠加，吸收边被双重展宽"
+
+  - when:
+      dimensionality: 2D
+    set: { vacuum_thickness: 15.0, dipole_correction: true, lvtot: true }
+    reason: "二维体系：真空层 ≥15 Å 并开偶极修正；层状材料的 ε_zz 对真空厚度极敏感"
+
+  - when:
+      vdw_dominated: true
+    set: { ivdw: 11, dispersion: D3 }
+    reason: "vdW 主导体系：加 D3(BJ)，否则层间距与层间杂化错误，低能吸收结构随之偏移"
+
+  - when:
+      num_sites: ">100"
+    set: { lreal: true, algo: Fast }
+    reason: "大体系（>100 原子）：实空间投影 + Fast；光学步的 FFT 与空带成本随原子数增长很快"
+
+depends_on:
+  - recipe: structure_optimization
+    outputs: [CONTCAR]
+    pass_to: { poscar: CONTCAR }
+
+engines:
+  vasp:
+    functional: GGA
+    fingerprint_keys: [functional, ENCUT, KPOINTS_density, LDAU, POTCAR_hash, CSHIFT, NEDOS]
+    steps:
+      - name: optics
+        description: >-
+          一次静态 SCF 结束时直接求频率依赖介电矩阵（LOPTICS）：
+          不用拆成两步（GGA 下没有 HSE06 那样"基态电荷密度必须落盘"的约束）
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-7
+          NELM: 200
+          ALGO: Normal
+          # 空带数：auto 按赝势价电子估占据带，nbands_factor 决定倍数（光学要 2–3×）
+          NBANDS: auto
+          nbands_factor: 2.5
+          LOPTICS: true
+          CSHIFT: 0.1
+          # OUTCAR 只印 NEDOS/10 行：20000 → 2000 行 / 0.04 eV 步长
+          NEDOS: 20000
+          IBRION: -1
+          NSW: 0
+          LWAVE: false
+          LCHARG: false
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 60
+
+validation:
+  - check: scf_converged
+    message: "SCF 未收敛时 ε(ω) 的峰位与强度都不可信"
+  - check: dielectric_positive
+    severity: error
+    message: "静态介电常数必须 > 1；出现负值或过大值说明空带不足或基态未收敛"
+  - check: nbands_sufficiency
+    value: 2.0
+    severity: warning
+    message: "LOPTICS 要求 NBANDS 约为默认的 2–3 倍；核对 ε₁(ω) 在高频是否趋于 1、f 求和是否接近带间 ω_p²"
+
+parsers: [outcar_vasp, dielectric]
+
+resource_profile:
+  cores_per_node: 32
+  cores_min: 8
+  # 大量空带 + 密集 k 网格 + NEDOS=20000：比常规 SCF 贵，但比 HSE06 便宜一个量级
+  nodes_per_100_atoms: 2
+  walltime_hours_per_100_atoms: 24
+  memory_gb_per_node: 128
+  min_walltime_hours: 6
+  license_tokens: 2
+
+notes:
+  - "GGA 的带隙低估会让吸收边红移：用 `assayer optics <SPEC> --reference-gap <实验/更高精度直接带隙>` 得到剪刀量，命令会自动给出修正后的 ε∞ 与吸收边（剪刀 = 刚性平移 ε₂ + KK 重算 ε₁）"
+  - "间接带隙材料（Si、Ge）的 ε₂ 起点是直接跃迁阈值，不是基本带隙；把两者相比会系统性偏大 1 eV 以上，`assayer optics` 会在 gap.notes 里写明这一点"
+  - "NEDOS 不是越大越好而是不能太小：OUTCAR 的行数 = NEDOS/10，步长 = E_max/(NEDOS/10)。要求步长 ≤ 2×CSHIFT，否则峰顶被削低（Si 实测 11%）"
+  - "LEPSILON（DFPT）给的是含离子贡献的静态张量，与 LOPTICS 的 ε₁(0) 不是同一个量：前者是 ε₀，后者是 ε∞；本配方只走 LOPTICS"
+  - "LOPTICS 是独立粒子近似（无激子）：带隙修正好之后，吸收边仍会相对实验偏硬；定量吸收谱需要 BSE 或 GW"
+  - "金属没有带隙，LOPTICS 只给带间贡献、缺 Drude 项——金属光学常数需要额外模型，不能直接与实验 ε(ω) 比较"

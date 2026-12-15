@@ -1,0 +1,41 @@
+# assayer 依赖版本约束（任务 T0-02）
+#
+# 作用：把容易"回溯爆炸"的科学计算栈钉死。本机实测：不设约束时 pip 的解析器会在
+# numpy/scipy/spglib/pymatgen 的版本组合上反复回溯（纯 CPU 跑十几分钟还没开始下载），
+# 加上这份约束后可直接进入下载阶段。
+#
+# 用法（requirements-dev.txt 里的宽松区间 + 本文件的精确钉版）：
+#   python -m pip install -c constraints.txt -r requirements-dev.txt
+# 或装本项目：
+#   python -m pip install -c constraints.txt -e ".[dev]"
+#
+# 注意：这是**下限+上限的可用组合**，不是"唯一正确版本"。升级时改这里，
+# 并重跑 `pytest -q`（含真实样本回归）确认解析器没漂移。
+numpy==2.2.6
+scipy==1.15.3
+spglib==2.6.0
+sympy==1.13.3
+networkx==3.4.2
+matplotlib==3.10.3
+pandas==2.2.3
+palettable==3.3.3
+monty==2025.3.3
+ruamel.yaml==0.18.10
+uncertainties==3.2.2
+PyYAML==6.0.2
+pydantic==2.13.5
+pydantic-core==2.41.5
+typer==0.16.0
+click==8.2.1
+rich==14.0.0
+markdown-it-py==3.0.0
+jinja2==3.1.6
+asyncssh==2.20.0
+cryptography==45.0.4
+# 开发依赖
+pytest==8.4.1
+pytest-asyncio==1.0.0
+ruff==0.12.4
+mypy==1.16.1
+pre-commit==4.2.0
+import-linter==2.3

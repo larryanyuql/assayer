@@ -1,0 +1,138 @@
+# 配方：声子力（单点力计算）—— 供"位移数据集"路线使用（任务 P3-04，2026-11-23）
+#
+# 为什么需要这个配方（而不是只用 phonon_finite_displacement 的 IBRION=5）：
+#
+#   * ``IBRION=5`` 让 VASP 在一个作业里自己做完**全部** ``6N`` 个位移。16 原子超胞
+#     要 96 次 SCF（~10 分钟还行），64 原子超胞要 384 次（~3 小时），大超胞根本
+#     跑不动；
+#   * 而声子的虚频主要来自**超胞太小**（实测 Si：16 原子/7.7 Å 超胞的 X 点 TA 是
+#     −4.1 THz，64 原子/10.9 Å 才是 +3.6 THz）。所以正确策略是"**把超胞做大、
+#     把位移数压到最少**"：用空间群把 6N 个位移约化到不等价代表（金刚石结构只要
+#     1 个方向 = 2 个构型），再把力用对称性展开回完整力常数。
+#
+# 本配方就是"每个位移构型算一次干净的单点力"。它不含任何位移信息——位移由
+# ``assayer phonon-setup`` 生成（``analysis/phonon.make_displacements``），
+# 每个位移构型单独提交一次，最后用 ``assayer phonon dataset:<目录>`` 汇总。
+#
+# 力的精度是唯一指标：Hessian 是力的差分，力的噪声会被 0.015 Å 的位移放大
+# 两个量级。所以 EDIFF=1E-8、ADDGRID、LREAL=.FALSE. 是硬要求，不是可选项。
+schema: assayer.recipe/1
+
+id: phonon_forces
+version: 1.0.0
+calculation_type: thermal
+description: >-
+  声子力：单个位移构型的静态力计算（EDIFF=1E-8，ADDGRID 加密 FFT 网格）。
+  配合 `assayer phonon-setup` 生成的位移数据集使用：每个构型一次，力常数由
+  `assayer phonon dataset:<目录>` 装配。
+provides:
+  - forces
+  - force_constants
+accuracy: accurate
+method: GGA
+
+method_bias:
+  LDA: -10
+  GGA: 0
+  GGA+U: 15
+  meta-GGA: 20
+  hybrid: 30
+
+applicability:
+  dimensionality: [3D, 2D]
+  metallicity: [metal, semiconductor, insulator]
+  magnetic_order: [NM, FM, AFM, FiM, para]
+  engine: [vasp]
+  requires_prerequisite: []
+
+modifiers:
+  - when:
+      contains_f: true
+    set: { lda_u: true, ldauu: auto, ldaul: auto, lmaxmix: 6 }
+    reason: "含 f 电子：4f/5f 的关联误差改变键强，不加 +U 会得到错误的声子频率"
+
+  - when:
+      metallicity: metal
+    set: { ismear: -5, sigma: 0.05 }
+    reason: >-
+      金属：四面体法（ISMEAR=-5）。声子对费米面处的占据极其敏感，展宽方式会直接影响
+      力常数；但注意 Γ-only 的网格下四面体法不可用，金属超胞应当用密度 ≥2 的 k 网格
+
+  - when:
+      metallicity: [semiconductor, insulator]
+    set: { ismear: 0, sigma: 0.05 }
+    reason: "半导体/绝缘体：高斯展宽，或直接用 ISMEAR=0 稳定 SCF"
+
+  - when:
+      vdw_dominated: true
+    set: { ivdw: 11, dispersion: D3 }
+    reason: "vdW 主导体系：层间声子模（呼吸模）离开色散校正会变成虚频"
+
+  - when:
+      num_sites: ">100"
+    set: { algo: Fast }
+    reason: "超过 100 原子：Fast 算法节省时间（力的精度仍由 EDIFF 保证）"
+
+depends_on:
+  - recipe: structure_optimization
+    outputs: [CONTCAR]
+    pass_to: { poscar: CONTCAR }
+
+engines:
+  vasp:
+    functional: PBE
+    fingerprint_keys: [functional, ENCUT, KPOINTS_density, ISMEAR, ADDGRID, LREAL]
+    steps:
+      - name: static_forces
+        description: 单个位移构型的静态 SCF（只取力，不弛豫）
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          # Hessian 是力的差分：电子步判据必须比常规弛豫紧两个量级
+          EDIFF: 1.0E-8
+          NELM: 200
+          # IBRION=-1 = 不做离子步，只算一次 SCF；NSW=1 保证写出 POSITION/FORCE 块
+          IBRION: -1
+          ISIF: 2
+          NSW: 1
+          ISYM: 2
+          # 实空间投影会引入 Pulay 力误差
+          LREAL: .FALSE.
+          # 加密 FFT 网格显著降低力的数值噪声
+          ADDGRID: .TRUE.
+          LASPH: .TRUE.
+          LWAVE: .FALSE.
+          LCHARG: .FALSE.
+          NCORE: auto
+        kpoints:
+          # 超胞边长 ≳10 Å：Γ 点就够；金属要更密（见 notes）
+          scheme: gamma
+
+validation:
+  - check: scf_converged
+    message: "任何位移构型的 SCF 未收敛都会让力带噪声，力常数随之失真"
+  - check: no_imaginary_frequencies
+    severity: error
+    value: 0.0
+    message: >-
+      出现虚频先检查三件事：① 超胞是否够大（金属 ≳10 Å、离子晶体更大）；
+      ② 参考结构是否真的在力平衡点（残余力 >5 meV/Å 会让整条谱偏移）；
+      ③ vdW/自旋/+U 是否与结构弛豫时一致
+
+parsers: [outcar_vasp]
+
+resource_profile:
+  cores_per_node: 32
+  cores_min: 4
+  # 每个位移构型是**独立作业**，天然适合并发；数据集有 2N 个构型（N = 不等价位移数）
+  nodes_per_100_atoms: 1
+  walltime_hours_per_100_atoms: 2
+  memory_gb_per_node: 64
+  min_walltime_hours: 1
+  license_tokens: 1
+
+notes:
+  - "位移步长 POTIM：0.01–0.02 Å。太小则力的数值噪声占比上升，太大则越过谐振区（三次项）"
+  - "超胞大小是第一位的判据：Si 从 16 原子（7.7 Å）加到 64 原子（10.9 Å），X 点 TA 从 −4.1 THz 变成 +3.6 THz（实验 4.5）——虚频不等于结构不稳定，先怀疑超胞"
+  - "金属的力常数有 Friedel 振荡，衰减慢：8 原子 Al 超胞实测仍有 −3.6 THz 虚频，金属要做 ≳3×3×3 超胞并配 2×2×2 以上的 k 网格"
+  - "数据集路线的收敛判据是 OUTCAR 的 'General timing and accounting' + 力块完整，不是 'reached required accuracy'（静态单点没有这个标记）"

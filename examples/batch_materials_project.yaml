@@ -1,0 +1,37 @@
+# 批量入口示例（P4-01/P4-02）：Materials Project **本地** summary 导出 + 查询
+#
+# 用法（在仓库根目录下）：
+#   assayer batch expand examples/batch_materials_project.yaml
+#   assayer batch plan   examples/batch_materials_project.yaml
+#   assayer batch run    examples/batch_materials_project.yaml --dry-run
+#   assayer batch run    examples/batch_materials_project.yaml --max-parallel 2 --yes
+#
+# 说明：
+#   * P4-01 读的是**本地**的 MP summary 导出（JSON）——直接调 MP API 需要联网与
+#     API key，不在本任务范围；查询在这里是纯过滤，不联网。
+#   * 样本 fixtures/materials_project/summary.json 是**合成**的字段形态样本
+#     （ID 为 mp-test-*，不是真实条目），见同目录 README.md。
+#   * MP 的 is_metal / band_gap 只作为**选配方的提示**，不参与计算参数的任何决定。
+#   * 这里的 exclude_elements: [Fe, Ni] 只是为了让示例干净跑完：样本里的 Fe/Ni 条目
+#     没声明磁序，规划期会被物理校验器以 magnetic_init_all_zero 拦下（exit 1，清单里带
+#     code/message/hint）——那是**有意的保护**（磁性体系从零磁矩起步会算错基态），
+#     不是批量入口的失败。P4-01 还没有"逐条 MP 条目声明磁序"的入口：batch 级
+#     material_properties 会把同一个磁序套给**所有**材料，所以这里选择先排除。
+batch:
+  materials_project:
+    summary: ../tests/fixtures/materials_project/summary.json
+    query:
+      max_sites: 2             # 小胞优先（高通量粗筛的常见起手式）
+      exclude_elements: [Fe, Ni]
+      limit: 5
+  calculations:
+    - type: structure_optimization
+      options:
+        relax_ions: true
+        relax_cell: true
+  platform: local
+  material_properties:
+    dimensionality: 3D
+  policy:
+    max_parallel_jobs: 4
+    on_error: continue

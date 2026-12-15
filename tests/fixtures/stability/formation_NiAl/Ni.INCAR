@@ -1,0 +1,17 @@
+SYSTEM       = Ni/formation_energy:static
+PREC         = Accurate
+ENCUT        = 479
+NELM         = 200
+ALGO         = Normal
+LWAVE        = .FALSE.
+LCHARG       = .TRUE.
+ISYM         = 2
+NCORE        = 8
+ISMEAR       = -5
+SIGMA        = 0.05
+ISPIN        = 2
+ICHARG       = 1
+NBANDS       = 12
+IBRION       = -1
+NSW          = 0
+MAGMOM       = 0.7

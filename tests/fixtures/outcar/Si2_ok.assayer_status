@@ -1,0 +1,14 @@
+#!/bin/bash
+# 远端自检文件的真实样本（由 assayer 提交脚本 `job.slurm` / `run.sh` 写回）。
+# 解析器：assayer/engines/vasp/parser.py::parse_assayer_status
+STARTED_AT=2026-10-01T09:15:02Z
+HOST=test-host
+SLURM_JOB_ID=unknown
+ASSAYER_STEP_ID=Si2/structure_optimization:relax_cell
+ASSAYER_TEMPLATE_VERSION=1
+POTCAR_ORDER=Si
+POTCAR_SHA256=6f4d1c0b6f2a3e5d8c7b9a0f1e2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6e5
+EXIT_CODE=0
+FINISHED_AT=2026-10-01T09:15:48Z
+ELAPSED_SECONDS=46
+CONVERGED=1

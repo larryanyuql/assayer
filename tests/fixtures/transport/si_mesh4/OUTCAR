@@ -1,0 +1,34 @@
+ vasp.6.5.0 16Dec24 (build Dec 11 2025 13:43:48) complex                         
+ executed on             LinuxGNU date 2026.11.24  13:19:59
+ running   16 mpi-ranks, with    1 threads/rank, on    1 nodes
+ distrk:  each k-point on   16 cores,    1 groups
+ distr:  one band on NCORE=   4 cores,    4 groups
+
+
+--------------------------------------------------------------------------------------------------------
+
+
+ INCAR:
+   SYSTEM = Si isym test bands
+   PREC = Accurate
+   ENCUT = 400
+   EDIFF = 1.0E-8
+   NELM = 200
+   ISMEAR = 0
+   SIGMA = 0.05
+   IBRION = -1
+   NSW = 0
+   ICHARG = 11
+   NBANDS = 12
+   LWAVE = .FALSE.
+   LCHARG = .FALSE.
+   NCORE = 4
+   ISYM = -1
+
+ POTCAR:    PAW_PBE Si 05Jan2001                  
+ POTCAR:    PAW_PBE Si 05Jan2001                  
+   SHA256 =  79d9987ad8750f624c4d6acb2a16d13abf6a777132adc04dc6c8399be72b42bb Si/POTCAR             
+ ...（中间省略：与解析无关的 SCF/本征值回显）... 
+ E-fermi :   6.0937     XC(G=0):  -9.4107     alpha+bet :-11.9845
+  free  energy   TOTEN  =       -10.65700761 eV
+ General timing and accounting informations for this job:

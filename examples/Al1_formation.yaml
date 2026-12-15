@@ -1,0 +1,28 @@
+# 示例计算请求：fcc Al 原胞（1 原子）的总能与全弛豫（P3-02 稳定性验收）
+#
+# 用法（test-host 是占位平台名，换成你的平台）：
+#   assayer plan   examples/Al1_formation.yaml --explain
+#   assayer submit examples/Al1_formation.yaml --yes
+#   assayer status --poll ; assayer fetch
+project: P3_02_Al1_formation
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/Al1.POSCAR
+  properties:
+    dimensionality: 3D
+    metallicity: metal
+    magnetic: false
+    magnetic_order: NM
+
+
+calculations:
+  - type: stability
+    properties: [formation_energy]
+    # 形成能要求**所有参考相用同一个 ENCUT**。NiAl/Ni 的 ENCUT 由 Ni_pv 的 ENMAX
+    # 推出（1.3×367.986≈478），而 Al 单独算时只有 max(400, 1.3×240.3)=400——
+    # 两者的基组不同，相减得到的形成能会带一个几十 meV 的系统偏移。
+    # 所以这里显式把 Al 也钉到 479（与 Ni/NiAl 一致）。
+    options: {ENCUT: 479}
+
+platform: local

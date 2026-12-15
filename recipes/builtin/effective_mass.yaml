@@ -1,0 +1,211 @@
+# 配方：有效质量（effective_mass）—— 设计文档 §5「输运性质」行（P1-08 / P3-07）
+#
+# 物理解法：有效质量是带边曲率的倒数
+#     m*_ij = ħ² [∂²E/∂k_i∂k_j]⁻¹
+# 因此三件事决定成败：
+#   1. **k 采样必须是三维的**：沿高对称路径的一维采样只能给出"沿该方向"的曲率，
+#      横质量（Si 的 Δ 谷 0.19 m_e）根本不在路径上。所以本配方在 v2.0.0 加了
+#      ``band_patch`` 步：以带边为中心的**笛卡尔球**（``scheme: patch``）；
+#   2. **k 密度**：曲率是二阶导，k 网格稀了拟合出来的 m* 会随网格变化（"收敛了
+#      但没真收敛"）。SCF 网格提到 60 Å⁻¹、路径插值提到 120、patch 步长 0.02 Å⁻¹；
+#   3. **带隙必须算对**：GGA 的带隙低估会同时改变曲率与带边位置 ⇒ 由本配方得到的
+#      m* 常与实验差 10–30%，只能做趋势比较；定量结果需要 HSE06/GW 的能带。
+#
+# ── P3-07 在测试机上实测（Si，PBE，a=5.43 Å）────────────────────────────────
+#   * Δ 谷（0.85 Γ→X）的 patch：m_l = 0.962、m_t = 0.206、m*_cond = 0.280、
+#     m*_DOS = 0.345，窗口半径 0.03→0.06 的散布 4.7%，拟合残差 < 1 meV；
+#     与文献 PBE 值（0.92 / 0.19 / 0.27 / 0.33）在 5% 内 —— 这条链是可信的。
+#   * **Γ 点价带顶不行**（无 SOC 时三重简并 Γ25'）：patch 里第 3/4 条带交换，
+#     拟合残差 9 meV、质量随窗口从 0.74 漂到 1.35 m_e。工具会拒绝判定；
+#     要空穴质量必须先开 SOC（vasp_ncl，非共线）再按 Λ₄/Λ₅ 分解。
+#   * 半径按**笛卡尔距离**卡（``scheme: patch``），不是分数坐标的球：非正交晶格里
+#     两者差得很远，后者会让各方向的采样密度不均匀，曲率被采样带偏。
+#
+# 金属的说明：金属没有带隙，抛物线拟合在费米面附近没有意义，需要费米面/玻尔兹曼
+# 输运（见 ``boltztrap`` 配方），本配方对金属只提供能带数据。
+schema: assayer.recipe/1
+
+id: effective_mass
+version: 2.0.0
+calculation_type: transport
+description: >-
+  有效质量：高密度 k 网格自洽基态 + 沿高对称路径的细密非自洽能带（ICHARG=11），
+  供带边抛物线/非抛物线拟合得到 m*。产出密采样的本征值、带隙与费米能级。
+  含 f 电子自动加 +U。
+provides:
+  - effective_mass
+  - band_structure
+  - band_gap
+  - fermi_level
+  - eigenvalues
+accuracy: accurate
+method: GGA
+
+method_bias:
+  LDA: -10
+  GGA: 0
+  GGA+U: 15
+  meta-GGA: 20
+  hybrid: 30
+
+applicability:
+  dimensionality: [3D, 2D, 1D, 0D]
+  metallicity: [metal, semiconductor, insulator]
+  magnetic_order: [NM, FM, AFM, FiM, para]
+  engine: [vasp]
+  requires_prerequisite: []
+
+modifiers:
+  - when:
+      contains_f: true
+    set: { lda_u: true, ldauu: auto, ldaul: auto, lmaxmix: 6 }
+    reason: "含 f 电子：不加 +U 时 f 态会错误地落在带隙里，带边曲率（即有效质量）完全是错的"
+
+  - when:
+      contains_heavy: true
+    set: { lasph: true, lreal: false }
+    reason: "含重元素：全势球修正（LASPH）影响带边能量；重元素的 SOC 让带边劈裂，需要非共线计算才能描述两支子带"
+
+  - when:
+      metallicity: metal
+    set: { ismear: -5, sigma: 0.05 }
+    reason: "金属：四面体法（ISMEAR=-5，带 Blöchl 修正）；注意金属的有效质量需要费米面上的 k·p 或玻尔兹曼输运，不能直接做抛物线拟合"
+
+  - when:
+      metallicity: [semiconductor, insulator]
+    set: { ismear: 0, sigma: 0.05 }
+    reason: "半导体/绝缘体：高斯展宽（ISMEAR=0）避免带边被四面体法在稀网格上扭曲"
+
+  - when:
+      dimensionality: 2D
+    set: { vacuum_thickness: 15.0, dipole_correction: true, lvtot: true }
+    reason: "二维体系：真空层 ≥15 Å 并开偶极修正，否则镜像相互作用会改变带边色散（面内 m* 相对稳健，面外 m* 对真空层极敏感）"
+
+  - when:
+      vdw_dominated: true
+    set: { ivdw: 11, dispersion: D3 }
+    reason: "vdW 主导体系：加 D3(BJ) 校正，否则层间距离错误、面外有效质量（层间色散很弱）会被严重高估"
+
+  - when:
+      num_sites: ">100"
+    set: { lreal: true, algo: Fast }
+    reason: "大体系（>100 原子）：实空间投影 + Fast 算法，避免 SCF 内存与耗时爆炸"
+
+depends_on:
+  - recipe: structure_optimization
+    outputs: [CONTCAR, CHGCAR]
+    pass_to: { poscar: CONTCAR, chgcar: CHGCAR }
+
+engines:
+  vasp:
+    functional: PBE
+    fingerprint_keys: [functional, ENCUT, KPOINTS_density, LDAU, POTCAR_hash, ICHARG, ISPIN]
+    steps:
+      - name: scf_dense
+        description: 高密度自洽基态（60 Å⁻¹）：曲率计算对 k 网格比对总能更敏感
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          # 带边曲率对截断的敏感性高于总能：判据与 ENCUT 都收紧
+          EDIFF: 1.0E-7
+          NELM: 200
+          ALGO: Normal
+          IBRION: -1
+          NSW: 0
+          ISYM: 2
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 60
+
+      - name: band_fine
+        description: >-
+          细密能带：ICHARG=11 固定电荷密度，沿高对称路径以 120 Å⁻¹ 的插值密度采样，
+          供带边抛物线/非抛物线拟合
+        depends_on_step: scf_dense
+        restart_from: { poscar: CONTCAR, chgcar: CHGCAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-7
+          NELM: 200
+          ALGO: Normal
+          ICHARG: 11
+          NBANDS: auto
+          IBRION: -1
+          NSW: 0
+          ISYM: 0
+          LWAVE: false
+          LCHARG: false
+          NCORE: auto
+        kpoints:
+          scheme: line
+          path: auto_high_symmetry
+          # 路径插值密度：曲率拟合要求带边附近有足够密的采样点
+          line_density: 120
+
+      - name: band_patch
+        description: >-
+          带边 patch：以「0.85 Γ→X」为中心的笛卡尔球（半径 0.06 Å⁻¹、步长 0.02 Å⁻¹），
+          供三维二次型拟合得到完整有效质量张量（含横质量）
+        depends_on_step: scf_dense
+        restart_from: {poscar: CONTCAR, chgcar: CHGCAR}
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-7
+          NELM: 200
+          ALGO: Normal
+          ICHARG: 11
+          NBANDS: auto
+          IBRION: -1
+          NSW: 0
+          ISYM: 0
+          LWAVE: false
+          LCHARG: false
+          NCORE: auto
+        kpoints:
+          scheme: patch
+          # Si 的 Δ 谷在 0.85 Γ→X；其他体系的带边位置改这两个键即可
+          center_point: X
+          center_fraction: 0.85
+          # 半径按笛卡尔距离（1/Å）：0.06 对应带边 ±30 meV 左右的能量窗
+          radius: 0.06
+          spacing: 0.02
+
+validation:
+  - check: scf_converged
+    message: "SCF 未收敛时带边能量有几十 meV 的噪声，曲率（二阶导）会被放大成很大的 m* 误差"
+  - check: effective_mass_positive
+    severity: error
+    message: "拟合出的有效质量必须为正（电子带向上弯、空穴带向下弯）；出现负值说明拟合窗口跨过了带交叉或选错了带"
+  - check: band_gap_positive_if_semiconductor
+    severity: warning
+    message: "半导体/绝缘体算成金属（零带隙）时有效质量无意义：先查 +U、磁态与自旋轨道"
+  - check: band_gap_vs_reference
+    tolerance: 0.3
+    severity: warning
+    message: "带隙误差会同时改变曲率与带边位置：GGA 的 m* 只能做趋势比较，定量结果请用 HSE06/GW 能带"
+  - check: effective_mass_window_spread
+    tolerance: 0.1
+    severity: warning
+    message: "窗口半径 0.5R→R 之间 m* 的相对漂移超过 10% 说明非抛物线项已进入窗口：报最小窗口或改用 k·p/非抛物线拟合"
+
+parsers: [outcar_vasp, eigenval_band]
+
+resource_profile:
+  cores_per_node: 32
+  cores_min: 8
+  nodes_per_100_atoms: 1
+  walltime_hours_per_100_atoms: 12
+  memory_gb_per_node: 128
+
+notes:
+  - "拟合窗口的选择是物理判断：窗口太宽会混入非抛物线项（高阶 k 项），太窄会被数值噪声主导；assayer transport 同时给三个半径 + 一个半分辨率窗口，散布就是误差棒"
+  - "k 点收敛必须显式验证：把 patch 的步长从 0.02 收到 0.015、半径从 0.06 缩到 0.04，若 m* 还在变说明当前采样不够（Si 的 Δ 谷在 0.03→0.06 之间漂 4.7%，可信）"
+  - "整条流程与迁移率的关系：m* 只是形变势模型（m* + 形变势 + 弹性常数）的第一项；迁移率还需要形变势（对应 elastic_tensor 与形变后的带边移动）"
+  - "金属体系不能用抛物线拟合：应改为费米面上的有效质量张量（k·p 展开）或直接做玻尔兹曼输运（``boltztrap`` 配方 + ``assayer transport``）"
+  - "自旋轨道耦合会解除带边简并（如 GaAs 价带顶的重/轻空穴），需要 vasp_ncl 的非共线计算才能分别给出两支的有效质量；**无 SOC 时立方半导体的价带顶三重简并 Γ25'，抛物线拟合不成立**（P3-07 实测 Si：残差 9 meV、m* 随窗口从 0.74 漂到 1.35）"
+  - "带边不在高对称点上时（Si 的 Δ 谷在 0.85 Γ→X、Ge 的 L 谷在 L 点），center_point/center_fraction 必须改：拟合出的极值点偏离 patch 中心超过半个半径时，assayer 会拒绝判定而不是给一个数"

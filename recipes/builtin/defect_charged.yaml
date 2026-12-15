@@ -1,0 +1,191 @@
+# 配方：带电缺陷（defect_charged）—— 设计文档 §5「稳定性评估」行（任务 P1-08）
+#
+# 物理解法：带电缺陷的形成能
+#     E_f(D^q) = E_tot(D^q) − E_tot(bulk) − Σ n_i μ_i + q(E_F + E_VBM) + ΔV_q
+# 其中最后两项是本配方的重点：
+#   * q(E_F + E_VBM)：需要拿到体相的 VBM（势能对齐的零点）；
+#   * ΔV_q：带电超胞的**势能对齐**修正（PNR/Freysoldt 或 Neugebauer 方案），
+#     它要求拿到远离缺陷处的静电势与介电常数。
+#
+# 因此本配方必须：
+#   1) 在介质层写出 LVTOT/LVHAR（LOCPOT，静电场）与 LAECHG（AECCAR，Bader 电荷）；
+#   2) 打开偶极/背景电荷修正（dipole_correction）；
+#   3) 与**中性**超胞和解耦的孤立缺陷做同样的计算，才能做差分对齐。
+#
+# ⚠️ 引擎边界（2026-11-22 起已打通）：VASP 里"带电"是靠 NELECT 增删电子实现的。
+#    配方写 ``NELECT: auto``，由引擎按 **Σ n_i·ZVAL_i − q** 解析成确定值（ZVAL 取自
+#    赝势索引，Ni_pv 是 16 而不是 10）；ZVAL 缺失时引擎**报错**而不是猜。
+#    —— 在此之前这个键不在白名单里，带电缺陷其实算的是中性体系，形成能照样"有数"。
+schema: assayer.recipe/1
+
+id: defect_charged
+version: 1.0.0
+calculation_type: stability
+description: >-
+  带电点缺陷：弛豫带电超胞 + 高精度静态，输出用于势能对齐的静电势（LVTOT/LVHAR）
+  与电荷密度（LAECHG），并声明 charge_state 条件。含 f 电子自动加 +U；
+  板层/二维缺陷自动补真空层与偶极修正。
+provides:
+  - defect_formation_energy
+  - charge_transition_level
+  - total_energy
+  - relaxed_structure
+  - electrostatic_potential
+accuracy: accurate
+method: GGA
+
+method_bias:
+  LDA: -10
+  GGA: 0
+  GGA+U: 15
+  meta-GGA: 20
+  hybrid: 30
+
+applicability:
+  dimensionality: [3D, 2D, 1D, 0D]
+  metallicity: [metal, semiconductor, insulator]
+  magnetic_order: [NM, FM, AFM, FiM, para]
+  engine: [vasp]
+  requires_prerequisite: []
+  # 只有声明了非零电荷态的体系才适用本配方：
+  # 中性缺陷请用 formation_energy（不需要背景电荷与势能对齐修正）
+  conditions:
+    charge_state: "!=0"
+
+modifiers:
+  - when:
+      contains_f: true
+    set: { lda_u: true, ldauu: auto, ldaul: auto, lmaxmix: 6 }
+    reason: "含 f 电子：缺陷能级位置强烈依赖 4f/5f 的关联修正；不加 +U 时 f 态会错误地落在带隙中央"
+
+  - when:
+      contains_heavy: true
+    set: { lasph: true, lreal: false }
+    reason: "含重元素：全势球修正（LASPH）影响缺陷态能量，重元素的 SOC 让缺陷能级进一步分裂"
+
+  - when:
+      metallicity: metal
+    set: { ismear: -5, sigma: 0.05 }
+    reason: "金属/金属性缺陷态：四面体法（ISMEAR=-5，带 Blöchl 修正），避免部分占据的缺陷带被错误劈开"
+
+  - when:
+      metallicity: [semiconductor, insulator]
+    set: { ismear: 0, sigma: 0.05 }
+    reason: "半导体/绝缘体：高斯展宽（ISMEAR=0）稳定带电超胞的 SCF（带电体系用四面体法易振荡）"
+
+  - when:
+      dimensionality: 2D
+    set: { vacuum_thickness: 15.0, dipole_correction: true, lvtot: true }
+    reason: "二维/板层缺陷：真空层 ≥15 Å 并开偶极修正，否则镜像电荷与虚假电场会让缺陷能级偏移零点几 eV"
+
+  - when:
+      vdw_dominated: true
+    set: { ivdw: 11, dispersion: D3 }
+    reason: "vdW 主导体系：加 D3(BJ) 校正，否则层状主体材料的层间距与缺陷局域环境都不对"
+
+  # 带电超胞必须写出做势能对齐的量（LVTOT/LVHAR/LAECHG）。
+  # ⚠️ 这里**不**开 dipole_correction：体相带电缺陷靠 VASP 的自动中和背景电荷，
+  #    LDIPOL/IDIPOL 是给"有真空的板层"用的；在体相里开它没有物理意义。
+  - when:
+      charge_state: "!=0"
+    set: { lvtot: true, lvhar: true, laechg: true }
+    reason: "带电缺陷：必须用 LVTOT/LVHAR 的静电势与 LAECHG 的电荷密度做势能对齐（Freysoldt/Neugebauer 修正），否则形成能随超胞尺寸漂移"
+
+  # 板层/二维的带电缺陷才需要偶极修正（真空里没有镜像屏蔽）
+  - when:
+      charge_state: "!=0"
+      dimensionality: 2D
+    set: { dipole_correction: true }
+    reason: "二维/板层带电缺陷：真空侧的镜像电荷需要偶极修正，否则能级偏移零点几 eV"
+
+  - when:
+      num_sites: ">100"
+    set: { lreal: true, algo: Fast }
+    reason: "大超胞（>100 原子）：实空间投影 + Fast 算法，否则带电超胞的 SCF 内存与耗时不可控"
+
+depends_on: []
+
+engines:
+  vasp:
+    functional: PBE
+    fingerprint_keys: [functional, ENCUT, KPOINTS_density, LDAU, POTCAR_hash, ISPIN, LVHAR]
+    steps:
+      - name: relax_defect
+        description: 带电超胞的离子弛豫（固定超胞）：缺陷局域畸变必须先弛豫干净
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-6
+          NELM: 200
+          ALGO: Normal
+          IBRION: 2
+          ISIF: 2
+          NSW: 300
+          EDIFFG: -0.01
+          # 带电体系：保留对称性会妨碍背景电荷的收敛，这里不做对称性约化
+          ISYM: 0
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 40
+
+      - name: static_charged
+        description: 带电体系静态：输出静电势与电荷密度供势能对齐与 Bader 分析
+        depends_on_step: relax_defect
+        restart_from: { poscar: CONTCAR, chgcar: CHGCAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-7
+          NELM: 200
+          ALGO: Normal
+          ICHARG: 1
+          IBRION: -1
+          NSW: 0
+          ISYM: 0
+          # 带电缺陷：NELECT = Σ n·ZVAL − q（引擎按赝势索引解析；缺 ZVAL 会报错）
+          NELECT: auto
+          # LVTOT 写 LOCPOT（总静电势），LVHAR 只写 Hartree 项（离子贡献干净，便于对齐）
+          LVTOT: true
+          LVHAR: true
+          # LAECHG 写 AECCAR0/1/2，供 Bader 电荷与背景电荷分布核对
+          LAECHG: true
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 48
+
+validation:
+  - check: scf_converged
+    message: "带电超胞 SCF 未收敛时静电势不干净，势能对齐会引入假偏移"
+  - check: ionic_converged
+    value: 0.01
+    tolerance: 0.01
+    severity: warning
+  - check: forces_below
+    value: 0.02
+    severity: warning
+    message: "缺陷局域畸变未弛豫干净时，形成能会随初始构型变化（不可复现）"
+  - check: dipole_alignment
+    severity: warning
+    message: "必须核对远场静电势是否已平坦（ΔV 修正的前提）；未做对齐的带电缺陷形成能会随超胞尺寸漂移"
+
+parsers: [outcar_vasp]
+
+resource_profile:
+  cores_per_node: 32
+  cores_min: 8
+  nodes_per_100_atoms: 2
+  walltime_hours_per_100_atoms: 24
+  memory_gb_per_node: 128
+
+notes:
+  - "带电缺陷的势能对齐：把带电超胞的远场静电势与中性超胞/孤立缺陷的势能曲线对齐，得到 ΔV_q（Freysoldt 方案还需要介电常数张量）；LVTOT/LVHAR 就是为这一步输出的。assayer stability defect --align-window 直接读 LOCPOT 算 ΔV"
+  - "VASP 通过 NELECT 增删电子实现带电：本配方写 NELECT: auto，引擎按 Σ n·ZVAL − q 解析（ZVAL 取自赝势索引：Ni_pv=16、Fe_pv=14，不是主族价电子数 10/8）。核对办法是 OUTCAR 回显的 NELECT 减去体相的 NELECT 应等于 Σ Δn·ZVAL − q"
+  - "形成能公式里的 E_F 以体相 VBM 为零点：必须用**同泛函、同 ENCUT** 的体相计算给出 VBM/E_VBM，含 f 体系还要用同一套 U 值"
+  - "有限尺寸修正：带电缺陷的镜像电荷相互作用按 1/(εL) 衰减，超胞要足够大（≥ 15 Å 边长）并把 ΔV_q 修正算进去，否则形成能与跃迁能级都不可比"
+  - "跃迁能级 ε(q/q') 由两个电荷态的形成能交点给出：每个电荷态都要单独弛豫 + 静态，且都用同一套对齐流程"

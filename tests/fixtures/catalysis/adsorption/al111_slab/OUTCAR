@@ -1,0 +1,115 @@
+ vasp.6.5.0 16Dec24 (build Dec 11 2025 13:43:48) complex                         
+ executed on             LinuxGNU date 2026.11.25  10:18:29
+ running   32 mpi-ranks, with    1 threads/rank, on    1 nodes
+ distrk:  each k-point on   32 cores,    1 groups
+ distr:  one band on NCORE=   4 cores,    8 groups
+
+
+--------------------------------------------------------------------------------------------------------
+
+
+ INCAR:
+   SYSTEM = Al111 slab
+   PREC = Accurate
+   ENCUT = 400
+   EDIFF = 1.0E-5
+   EDIFFG = -0.02
+   NELM = 200
+   IBRION = 2
+   ISIF = 2
+   NSW = 200
+   ISMEAR = 1
+   SIGMA = 0.1
+   ISYM = 2
+   LWAVE = .FALSE.
+   LCHARG = .TRUE.
+   NCORE = 4
+
+ POTCAR:    PAW_PBE Al 04Jan2001                  
+ POTCAR:    PAW_PBE Al 04Jan2001                  
+   SHA256 =  17880443556af62b473fe41b62a467bd001ad55d2cabe504a3f22e34d4e9db96 Al/POTCAR             
+   COPYR  = (c) Copyright 04Jan2001 Georg Kresse                                                    
+   COPYR  = This file is part of the software VASP. Any use, copying, and all other rights are regul
+   COPYR  = If you do not have a valid VASP license, you may not use, copy or distribute this file. 
+   VRHFIN =Al: s2p1                                                                                 
+   LEXCH  = PE                                                                                      
+   EATOM  =    53.5387 eV,    3.9350 Ry                                                             
+                                                                                                    
+   TITEL  = PAW_PBE Al 04Jan2001                                                                    
+   LULTRA =        F    use ultrasoft PP ?                                                          
+   IUNSCR =        1    unscreen: 0-lin 1-nonlin 2-no                                               
+   LREAL  =      F    real-space projection
+   NLSPLINE    = F    spline interpolate recip. space projectors
+   LCOMPAT=      F    compatible to vasp.4.4
+   GGA_COMPAT  = T    GGA compatible to vasp.4.4-vasp.4.6
+   LMAXPAW     = -100 max onsite density
+   LMAXMIX     =    2 max onsite mixed and CHGCAR
+   NSW    =    200    number of steps for IOM
+   NBLOCK =      1;   KBLOCK =    200    inner block; outer block 
+   IBRION =      2    ionic relax: 0-MD 1-quasi-New 2-CG
+   NFREE  =      1    steps in history (QN), initial steepest desc. (CG)
+   ISIF   =      2    stress and relaxation
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -56.91945819 eV
+
+  energy  without entropy=      -56.89039596  energy(sigma->0) =      -56.90977078
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -56.94093809 eV
+
+  energy  without entropy=      -56.91139925  energy(sigma->0) =      -56.93109181
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -56.96202776 eV
+
+  energy  without entropy=      -56.93909873  energy(sigma->0) =      -56.95438475
+ 
+ POSITION                                       TOTAL-FORCE (eV/Angst)
+ -----------------------------------------------------------------------------------
+      0.00000      0.00000      8.00000        -0.000000     -0.000000     -0.161148
+      2.85671      0.00000      8.00000        -0.000000     -0.000000     -0.161148
+      1.42836      2.47398      8.00000        -0.000000     -0.000000     -0.161148
+      4.28507      2.47398      8.00000        -0.000000     -0.000000     -0.161148
+      1.42836      0.82466     10.33250         0.000000      0.000000      0.162177
+      4.28507      0.82466     10.33250        -0.000000     -0.000000      0.162177
+      2.85671      3.29865     10.33250        -0.000000      0.000000      0.162177
+      5.71342      3.29865     10.33250         0.000000      0.000000      0.162177
+      5.71342      1.64932     12.60742         0.000000      0.000000     -0.000649
+      2.85671      1.64932     12.60742         0.000000      0.000000     -0.000649
+      7.14178      4.12331     12.60742         0.000000     -0.000000     -0.000649
+      4.28507      4.12331     12.60742        -0.000000      0.000000     -0.000649
+      0.00000      0.00000     15.01564        -0.000000     -0.000000     -0.000380
+      2.85671      0.00000     15.01564        -0.000000     -0.000000     -0.000380
+      1.42836      2.47398     15.01564        -0.000000     -0.000000     -0.000380
+      4.28507      2.47398     15.01564        -0.000000     -0.000000     -0.000380
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -56.96306126 eV
+
+  energy  without entropy=      -56.93817813  energy(sigma->0) =      -56.95476688
+
+  
+ reached required accuracy - stopping structural energy minimisation
+     LOOP+:  cpu time      2.2779: real time      2.2896
+    4ORBIT:  cpu time      0.0000: real time      0.0000
+   grid                                    :       5877. kBytes
+   one-center                              :         12. kBytes
+   wavefun                                 :        962. kBytes
+ 
+  
+  
+ General timing and accounting informations for this job:
+ ========================================================
+  
+                  Total CPU time used (sec):       22.556
+                            User time (sec):       19.322
+                          System time (sec):        3.234
+                         Elapsed time (sec):       22.795
+  
+                   Maximum memory used (kb):       72452.
+                   Average memory used (kb):          N/A
+  
+                          Minor page faults:       110530
+                          Major page faults:           12
+                 Voluntary context switches:          936

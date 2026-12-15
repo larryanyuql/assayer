@@ -1,0 +1,7 @@
+# 行尾统一：提交 LF，检出按平台
+* text=auto
+
+# 二进制证据（图件/输出切片）不做文本 diff
+*.png binary
+*.gz binary
+*.whl binary

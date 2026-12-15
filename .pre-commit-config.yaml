@@ -1,0 +1,61 @@
+# 提交前钩子（公开树版，跨平台）
+#
+# 约定：本地 hooks 用 `language: system`，entry 直接用 `python ...`——依赖装在
+# **已激活的 venv** 里（先按 README「安装」装好依赖并激活虚拟环境），不额外下载钩子环境，
+# Windows / Linux / macOS 通用。
+#
+# 安装与运行（在仓库根）：
+#   pre-commit install
+#   pre-commit run --all-files
+#
+# 质量门命令与 .github/workflows/ci.yml 一致；CI 另在安装依赖后先跑 POTCAR / 密钥守卫，
+# 并在 pytest 之后多跑一遍基准算例（python -m pytest -q -m benchmark）。
+repos:
+  - repo: local
+    hooks:
+      - id: potcar-guard
+        name: 禁止提交真实 POTCAR（VASP 许可证约束）
+        entry: python scripts/check_no_potcar.py
+        language: system
+        types: [file]
+
+      - id: secret-guard
+        name: 禁止提交私钥/凭据
+        entry: python scripts/check_no_secrets.py
+        language: system
+        types: [file]
+
+      - id: ruff
+        name: ruff（lint）
+        entry: python -m ruff check --fix
+        language: system
+        files: ^(src|tests)/
+        types: [python]
+
+      - id: ruff-format
+        name: ruff（format）
+        entry: python -m ruff format
+        language: system
+        files: ^(src|tests)/
+        types: [python]
+
+      - id: mypy
+        name: mypy
+        entry: python -m mypy
+        language: system
+        pass_filenames: false
+        files: ^src/
+
+      - id: import-linter
+        name: import-linter（依赖方向契约）
+        entry: lint-imports
+        language: system
+        pass_filenames: false
+        files: ^src/
+
+      - id: pytest
+        name: pytest（单测 + 真实样本回归）
+        entry: python -m pytest -q
+        language: system
+        pass_filenames: false
+        files: ^(src|tests)/

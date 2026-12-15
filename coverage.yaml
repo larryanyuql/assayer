@@ -1,0 +1,675 @@
+schema_version: "assayer.coverage/1"
+updated: "2026-12-15"
+
+# P3-11 覆盖度矩阵：每个内置配方一行。
+#   status: covered = 真实算例 + 关键值 + 回归用例齐全；
+#           partial = 有真实算例但有一条验收没做到（reason 写清哪条）；
+#           blocked = 本机根本跑不了（reason 写清缺什么）。
+#   key_values 一律带容差；它们来自内部验收产物（不随仓库分发），
+#   复核时按 real_case.command 重跑，别把这里的数字当"结果库"。
+
+types:
+  electronic_structure: 电子结构
+  structure_optimization: 结构优化
+  stability: 稳定性评估
+  mechanical: 力学
+  thermal: 热学/声子
+  optical: 光学
+  magnetic: 磁性
+  transport: 输运
+  catalysis: 催化/反应
+  surface: 表面/界面
+  vdw: vdW 主导体系
+  high_throughput: 高通量筛选（P4）
+
+recipes:
+  - recipe: structure_optimization
+    type: structure_optimization
+    status: covered
+    evidence: asserted
+    real_case:
+      host: test-host
+      date: "2026-10-03"
+      system: "Si 原胞 2 原子；PBE/ENCUT=400/Γ 居中 8×8×8"
+      command: "assayer submit examples/Si2_relax.yaml --platform test-host"
+      artifacts: ["tests/fixtures/benchmark/Si2_relax_ions"]
+      key_values:
+        - name: "relax_cell 总能"
+          value: -10.84951883
+          unit: eV
+          tolerance: 0.001
+        - name: "relax_ions 总能"
+          value: -10.84437567
+          unit: eV
+          tolerance: 0.001
+          source: tests/test_benchmark.py::test_benchmark_tracked_evidence_matches_reference
+    regression:
+      tests:
+        - "tests/test_benchmark.py::test_benchmark_tracked_evidence_matches_reference"
+      fixtures: ["tests/fixtures/benchmark/Si2_relax_ions"]
+      note: "真实集群基准（test_benchmark_real_run_against_cluster）默认跳过，离线证据逐字节比对"
+
+  - recipe: band_structure
+    type: electronic_structure
+    status: covered
+    evidence: asserted
+    real_case:
+      host: test-host
+      date: "2026-11-22"
+      system: "Si 原胞 2 原子；线模式 11 段 × 74 点 = 814 k 点；PBE/ENCUT=400"
+      command: "assayer submit examples/Si2_band.yaml --platform test-host && assayer plot band"
+      key_values:
+        - name: 间接带隙
+          value: 0.610726
+          unit: eV
+          tolerance: 0.001
+          source: tests/test_electronic_structure.py::test_si_line_mode_band_gap_from_real_run
+        - name: Γ 点最小直接跃迁
+          value: 2.55728
+          unit: eV
+          tolerance: 0.01
+        - name: k 点数
+          value: 814
+          tolerance: 0
+        - name: 带隙类型
+          value: 间接
+    regression:
+      tests:
+        - "tests/test_electronic_structure.py::test_si_line_mode_band_gap_from_real_run"
+        - "tests/test_electronic_structure.py::test_kpoint_labels_align_with_real_line_mode_eigenval"
+      fixtures:
+        - "tests/fixtures/eigenval/EIGENVAL.Si2_band_line_mode.gz"
+        - "tests/fixtures/eigenval/KPOINTS.Si2_band_line_mode"
+      note: "带隙/带边对真实样本断言到 1 meV；高对称点标签按 KPOINTS 顶点坐标对齐"
+
+  - recipe: dos_projected
+    type: electronic_structure
+    status: covered
+    evidence: asserted
+    real_case:
+      host: test-host
+      date: "2026-11-22"
+      system: "Si 原胞 2 原子；LORBIT=11、NEDOS=3000、ISPIN=1"
+      command: "assayer submit examples/Si2_dos.yaml --platform test-host && assayer plot dos"
+      key_values:
+        - name: DOS 带隙
+          value: 0.636
+          unit: eV
+          tolerance: 0.05
+          source: tests/test_electronic_structure.py::test_doscar_real_si_projections_and_gap
+        - name: 与能带带隙之差
+          value: 0.025
+          unit: eV
+          tolerance: 0.1
+    regression:
+      tests:
+        - "tests/test_electronic_structure.py::test_doscar_real_si_projections_and_gap"
+        - "tests/test_electronic_structure.py::test_si_dos_and_band_gaps_are_consistent"
+      fixtures: ["tests/fixtures/doscar/DOSCAR.Si2_lorbit11_real.gz"]
+      note: "真实投影块（重复首部行）；DOS 带隙容差 50 meV 由 NEDOS 网格决定"
+
+  - recipe: formation_energy
+    type: stability
+    status: covered
+    evidence: asserted
+    real_case:
+      host: test-host
+      date: "2026-11-22"
+      system: "NiAl B2（2 原子）+ fcc Ni + fcc Al 参考；PBE/ENCUT=400"
+      command: "assayer submit examples/NiAl1_formation.yaml --platform test-host"
+      key_values:
+        - name: NiAl 总能
+          value: -10.55098913
+          unit: eV
+          tolerance: 1e-6
+        - name: 形成能（每原子）
+          value: -0.65672787
+          unit: eV/atom
+          tolerance: 0.005
+          source: tests/test_regression_real.py::test_formation_energy_from_real_cluster_outcar_slices
+        - name: 相对元素基态
+          value: 稳定
+    regression:
+      tests:
+        - "tests/test_regression_real.py::test_formation_energy_from_real_cluster_outcar_slices"
+        - "tests/test_stability.py::test_formation_energy_hand_computed"
+        - "tests/test_stability.py::test_cli_formation_from_directories"
+      fixtures: ["tests/fixtures/stability/formation_NiAl"]
+      note: "三个真实 OUTCAR 切片重算 E_f 到 1e-8 eV；单元用例外加化学势记账口径"
+
+  - recipe: surface_energy
+    type: stability
+    status: covered
+    evidence: recorded
+    caveats:
+      - "4 层、底部两层固定：γ=0.854 J/m² 比文献 0.9–1.0 低（层数未收敛）"
+    real_case:
+      host: test-host
+      date: "2026-11-22"
+      system: "Al(111) 2×2 四层板层（16 Al），真空 15.0 Å；PBE/ENCUT=400"
+      command: "assayer submit examples/Al111_surface.yaml --platform test-host"
+      key_values:
+        - name: 表面能
+          value: 0.853581
+          unit: J/m²
+          tolerance: 0.02
+        - name: 实际真空
+          value: 14.9845
+          unit: Å
+          tolerance: 0.01
+    regression:
+      tests:
+        - "tests/test_stability.py::test_surface_energy_hand_computed"
+        - "tests/test_stability.py::test_surface_energy_scales_with_number_of_surfaces"
+      note: "γ 的相减口径（板层 − N_atom·μ）与 N_surf 语义在单元测试里逐项核对"
+
+  - recipe: defect_neutral
+    type: stability
+    status: covered
+    evidence: recorded
+    caveats:
+      - "16 原子（10.9 Å）超胞：缺陷-镜像 ~10 Å，E_f 比 64 原子文献低 0.3–0.5 eV"
+    real_case:
+      host: test-host
+      date: "2026-11-22"
+      system: "Si 2×2×2 超胞（16 原子）中性空位 V_Si^0；PBE"
+      command: "assayer submit examples/Si15vac_q0.yaml --platform test-host"
+      key_values:
+        - name: E_f(V_Si^0, Si-rich)
+          value: 3.0325
+          unit: eV
+          tolerance: 0.01
+        - name: 电子数记账（完美/空位）
+          value: 64/60
+    regression:
+      tests:
+        - "tests/test_stability.py::test_defect_delta_atoms_are_derived_from_compositions"
+        - "tests/test_stability.py::test_defect_requires_mu_for_changed_elements"
+      note: "中性缺陷不看势能对齐；Δn 由成分差推导，不靠手填"
+
+  - recipe: defect_charged
+    type: stability
+    status: covered
+    evidence: recorded
+    caveats:
+      - "ΔV 在 16 原子超胞里不可信：窗口起伏 1.055 eV，ε(0/+1)=0.19±0.5 eV"
+    real_case:
+      host: test-host
+      date: "2026-11-22"
+      system: "Si 2×2×2 超胞带电空位 V_Si^+1（NELECT 59）；PBE"
+      command: "assayer submit examples/Si15vac_qp1.yaml --platform test-host"
+      key_values:
+        - name: "E_f(V_Si^+1, E_F=VBM)"
+          value: 3.0911
+          unit: eV
+          tolerance: 0.02
+        - name: ΔV（中性参考）
+          value: -0.673
+          unit: eV
+          tolerance: 0.5
+        - name: "窗口起伏 spread_ev"
+          value: 1.055
+          unit: eV
+          tolerance: 0.01
+    regression:
+      tests:
+        - "tests/test_stability.py::test_defect_without_alignment_for_charged_is_flagged"
+        - "tests/test_stability.py::test_defect_charge_term_scales_with_fermi_energy"
+        - "tests/test_charge_state.py::test_charged_defect_resolves_nelect_from_zval"
+      note: "工具算出 ΔV 同时报起伏并给\"不在平坦远场\"诊断，不静默返回一个精确值"
+
+  - recipe: elastic_tensor
+    type: mechanical
+    status: covered
+    evidence: recorded
+    caveats:
+      - "Al 的 C11−C12 偏大 1.8 倍未解决（k 点/展宽已排除；ISIF 与应力-应变对拍排期）"
+      - "没有做 ENCUT/k 收敛；只验证了立方 Al"
+    real_case:
+      host: test-host
+      date: "2026-11-23"
+      system: "fcc Al 原胞；IBRION=6、ISIF=2、PBE/ENCUT=400/13×13×13"
+      command: "assayer submit examples/Al1_elastic.yaml --platform test-host"
+      key_values:
+        - name: C11
+          value: 134.5826
+          unit: GPa
+          tolerance: 0.01
+        - name: C12
+          value: 52.02752
+          unit: GPa
+          tolerance: 0.01
+        - name: C44
+          value: 32.9927
+          unit: GPa
+          tolerance: 0.01
+        - name: 体积模量（Hill）
+          value: 79.54588
+          unit: GPa
+          tolerance: 0.01
+    regression:
+      tests:
+        - "tests/test_elastic_cli.py::test_cubic_al_like_numbers"
+        - "tests/test_elastic.py::test_cubic_silicon_criteria_all_pass"
+      note: "解析器对真实 OUTCAR 的三块顺序与不完整块都有断言（test_elastic_parser.py）"
+
+  - recipe: phonon_forces
+    type: thermal
+    status: covered
+    evidence: recorded
+    caveats:
+      - "只做了 Si 64 原子超胞；金属声子与 X 点 TA 未做"
+    real_case:
+      host: test-host
+      date: "2026-11-23"
+      system: "Si 2×2×2 超胞（64 原子）有限位移；PBE/ENCUT=400"
+      command: "assayer phonon setup ... && assayer submit ... --platform test-host"
+      key_values:
+        - name: 力常数残差
+          value: 0.0006935
+          unit: eV/Å
+          tolerance: 1e-6
+        - name: 声学求和规则违反（修正后）
+          value: 1.8e-15
+          unit: eV/Å²
+          tolerance: 1e-12
+        - name: 方程数
+          value: 3074
+          tolerance: 0
+    regression:
+      tests:
+        - "tests/test_phonon_fixture.py::test_silicon_64_atom_supercell_matches_reference_values"
+        - "tests/test_phonon.py::test_force_constants_recovers_exact_hessian_from_full_displacement_set"
+      fixtures: ["tests/fixtures/phonon"]
+      note: "3 个位移构型、1536 个对称操作展开；真实样本见 fixtures/phonon/README.md"
+
+  - recipe: phonon_finite_displacement
+    type: thermal
+    status: covered
+    evidence: asserted
+    real_case:
+      host: test-host
+      date: "2026-11-23"
+      system: "同一 Si 64 原子数据集；1728 个 q 点、6 支"
+      command: "assayer phonon dataset:.assayer-test/phonon_dataset64 --plot phonon.png"
+      key_values:
+        - name: 最低频率（THz）
+          value: -3.5e-7
+          unit: THz
+          tolerance: 0.1
+        - name: 虚频模数
+          value: 0
+          tolerance: 0
+        - name: ZPE（每胞）
+          value: 11.9524
+          unit: kJ/mol
+          tolerance: 0.1
+        - name: 声子态密度积分
+          value: 5.99826
+          tolerance: 0.01
+          source: tests/test_phonon_fixture.py::test_silicon_64_atom_supercell_matches_reference_values
+    regression:
+      tests:
+        - "tests/test_phonon_thermal.py::test_stability_small_negative_is_numerical_noise"
+        - "tests/test_phonon_thermal.py::test_dos_normalization_is_three_n"
+        - tests/test_phonon_fixture.py::test_silicon_64_atom_supercell_matches_reference_values
+      fixtures: ["tests/fixtures/phonon"]
+      note: "声子谱无虚频；热容/自由能由 phonon_thermal 出，ZPE 与文献量级一致"
+
+  - recipe: optics_dielectric
+    type: optical
+    status: covered
+    evidence: recorded
+    caveats:
+      - "HSE 的 k 点与 NBANDS 未收敛；GGA 带隙错位用 scissor 只做展示，不是预测"
+      - P3-12 补了可复跑入口 examples/Si2_optics_hse.yaml（assayer plan 已验证选中本配方）；P3-05 原运行的临时输入未入库
+    real_case:
+      host: test-host
+      date: "2026-11-23"
+      system: "Si 原胞；HSE06 介电函数（LOPTICS，NEDOS=20000）"
+      command: "assayer submit examples/Si2_optics_hse.yaml --platform test-host && assayer optics"
+      key_values:
+        - name: eps_inf
+          value: 10.8337
+          tolerance: 0.05
+        - name: 基本带隙
+          value: 1.199
+          unit: eV
+          tolerance: 0.01
+        - name: 吸收边
+          value: 3.3543
+          unit: eV
+          tolerance: 0.05
+    regression:
+      tests:
+        - "tests/test_optics_parser.py::test_parses_four_blocks_from_real_outcar"
+        - "tests/test_optics.py::test_optical_analysis_on_real_si_fixture"
+      fixtures: ["tests/fixtures/optics/Si_dielectric.OUTCAR"]
+
+  - recipe: optics_dielectric_gga
+    type: optical
+    status: covered
+    evidence: asserted
+    real_case:
+      host: test-host
+      date: "2026-11-23"
+      system: "Si 原胞；PBE + LOPTICS（NBANDS=48、NEDOS=20000）"
+      command: "assayer submit examples/Si2_optics.yaml --platform test-host && assayer optics"
+      key_values:
+        - name: eps_inf
+          value: 13.51694
+          tolerance: 0.05
+          source: tests/test_optics_cli.py::test_dir_spec_reports_dielectric_constants
+        - name: 基本带隙
+          value: 0.578208
+          unit: eV
+          tolerance: 0.01
+        - name: 吸收边
+          value: 2.402514
+          unit: eV
+          tolerance: 0.05
+        - name: f-sum 比
+          value: 0.99839
+          tolerance: 0.01
+    regression:
+      tests:
+        - "tests/test_optics_cli.py::test_dir_spec_reports_dielectric_constants"
+        - "tests/test_optics.py::test_sum_rule_uses_outcar_plasma_frequency"
+      fixtures: ["tests/fixtures/optics/Si_dielectric.OUTCAR"]
+    caveats:
+      - P3-12 补了可复跑入口 examples/Si2_optics.yaml（assayer plan 已验证选中本配方）；P3-05 原运行的临时输入未入库
+
+  - recipe: magnetic_anisotropy
+    type: magnetic
+    status: covered
+    evidence: asserted
+    caveats:
+      - "Fe 的 MAE（0.00029 meV/atom）低于数值噪声，工具判\"未分辨\"；k 收敛未做"
+    real_case:
+      host: test-host
+      date: "2026-11-24"
+      system: "bcc Fe 2 原子 / hcp Co 2 原子；SOC 沿 z、x 两个方向"
+      command: "assayer magnetic dir:.assayer/runs/Fe"
+      key_values:
+        - name: Fe 磁矩（每原子）
+          value: 2.262848
+          unit: μB
+          tolerance: 0.001
+        - name: Co 磁矩（每原子）
+          value: 1.64805
+          unit: μB
+          tolerance: 0.001
+        - name: Co MAE（每原子）
+          value: 0.00797
+          unit: meV
+          tolerance: 0.002
+          source: tests/test_magnetism.py::test_mae_is_grouped_by_k_mesh
+          note: 取最密网格 1152 点（三网格组）；600 点 0.0244、散布 0.0165 > MAE ⇒ 工具判「未分辨」。矩阵此前只写 0.00797，读起来像可定量。
+        - name: Fe MAE 是否可分辨
+          value: 否
+    regression:
+      tests:
+        - "tests/test_magnetic_cli.py::test_moments_and_spin_density_from_the_collinear_run"
+        - "tests/test_magnetic_cli.py::test_hexagonal_cobalt_mae_is_resolved"
+        - tests/test_magnetism.py::test_mae_is_grouped_by_k_mesh
+      fixtures: ["tests/fixtures/magnetism"]
+
+  - recipe: effective_mass
+    type: transport
+    status: covered
+    evidence: asserted
+    caveats:
+      - "只在 Si Δ 谷（Γ→X 0.85）验证；其它带边/材料未做"
+    real_case:
+      host: test-host
+      date: "2026-11-24"
+      system: "Si 原胞带边 patch（123 点、半径 0.06 1/Å）；PBE"
+      command: "assayer transport dir:... --mode mass --band 5"
+      key_values:
+        - name: 横向质量
+          value: 0.2054815
+          unit: m_e
+          tolerance: 0.005
+          source: tests/test_transport_cli.py::test_patch_detected_as_mass_mode_with_si_delta_valley_values
+        - name: 纵向质量
+          value: 0.9618530
+          unit: m_e
+          tolerance: 0.005
+        - name: 各向异性比
+          value: 4.68097
+          tolerance: 0.05
+        - name: 极值点偏离中心
+          value: 0.008253
+          unit: 1/Å
+          tolerance: 0.001
+    regression:
+      tests:
+        - "tests/test_transport_cli.py::test_patch_detected_as_mass_mode_with_si_delta_valley_values"
+      fixtures: ["tests/fixtures/transport/si_delta_patch"]
+      note: "真实 patch 样本 + 窗口散布作为误差棒（rms 0.99 meV）"
+
+  - recipe: boltztrap
+    type: transport
+    status: partial
+    evidence: recorded
+    reason: "配方本体作业已跑通（Si 24³、13824 个 k 点），但半导体在 24³ 上被拒绝判定（费米窗只有 18 个态，门限 20）；btp2 端到端仍未验证"
+    caveats:
+      - "btp2 本身不可用（两台机器都装不上）：只导出 case.energy/case.structure，未做插值交叉核对"
+      - "半导体 24³ 的费米窗态数不足是方法边界（P3-07 §3.5），不是配方错误；金属路径是正结果"
+    real_case:
+      host: test-host
+      date: "2026-11-26"
+      system: "Si 原胞；配方 boltztrap：SCF 24³ + 全网格（ISYM=-1）静态，13824 个 k 点；PBE/ENCUT=400"
+      command: "assayer submit examples/Si2_boltztrap.yaml --platform test-host（run Si-18fd2a39）→ fetch → assayer transport run:Si-18fd2a39 --btp2-out ..."
+      key_values:
+        - name: k 点数（全网格）
+          value: 13824
+          tolerance: 0
+        - name: E_F
+          value: 5.8056
+          unit: eV
+          tolerance: 0.001
+        - name: 费米窗内态数（n=-1e19、300 K）
+          value: 0
+          tolerance: 0
+        - name: btp2 导出文件数
+          value: 2
+          tolerance: 0
+    regression:
+      tests:
+        - "tests/test_boltztrap.py::test_real_full_grid_fixture_is_a_grid"
+        - "tests/test_boltztrap.py::test_write_inputs_creates_both_files"
+        - "tests/test_transport_cli.py::test_synthetic_grid_exports_bolztrap_inputs"
+      fixtures: ["tests/fixtures/transport/si_mesh4"]
+      note: "导出格式按 GENE/PAOFLOW 公开实现核对；端到端 btp2 复核仍缺"
+
+  - recipe: adsorption
+    type: catalysis
+    status: covered
+    evidence: asserted
+    caveats:
+      - "4 层 + 4×4×1、未开 D3：层数与 k 网格未收敛；O₂ 参考态带 -3.369 eV/atom 的系统误差"
+    real_case:
+      host: test-host
+      date: "2026-11-25"
+      system: "Al(111) 2×2 四层 + O（fcc/hcp hollow）；PBE/ENCUT=400"
+      command: "assayer adsorption --slab ... --total ... --reference O2:... --reference O:..."
+      key_values:
+        - name: E_ads（fcc，相对 ½O₂）
+          value: -4.3305
+          unit: eV
+          tolerance: 0.01
+          source: tests/test_catalysis_cli.py::test_adsorption_values_when_settings_match
+        - name: E_ads（fcc，相对原子 O）
+          value: -7.6992
+          unit: eV
+          tolerance: 0.01
+        - name: hcp 比 fcc 高
+          value: 0.388
+          unit: eV
+          tolerance: 0.005
+    regression:
+      tests:
+        - "tests/test_catalysis_cli.py::test_adsorption_values_when_settings_match"
+        - "tests/test_catalysis.py::test_adsorption_energy_per_atom_reference"
+      fixtures: ["tests/fixtures/catalysis/adsorption"]
+      note: "五个真实作业的 OUTCAR 切片入库；EDIFF/展宽一致性门限有反例用例"
+
+  - recipe: neb
+    type: catalysis
+    status: partial
+    evidence: recorded
+    reason: "路径未收敛：最大原子力 1.138 eV/Å（门限 0.05），且只有一套镜像数"
+    caveats:
+      - "climb image 未启用；镜像数收敛与续跑排期"
+    real_case:
+      host: test-host
+      date: "2026-11-25"
+      system: "Al(111)-O hcp→fcc，3 个可动镜像；原生 NEB（IMAGES=3、mpirun -np 30）"
+      command: "assayer neb --root .assayer-test/neb_raw/neb3 --initial ... --final ..."
+      key_values:
+        - name: 活化能
+          value: 0.373191
+          unit: eV
+          tolerance: 0.001
+        - name: 反应能
+          value: -0.3877
+          unit: eV
+          tolerance: 0.005
+        - name: 最大原子力
+          value: 1.138
+          unit: eV/Å
+          tolerance: 0.001
+        - name: 判定
+          value: 拒绝（未收敛）
+    regression:
+      tests:
+        - "tests/test_catalysis_cli.py::test_neb_analysis_with_endpoints_reports_barrier_and_forces"
+        - "tests/test_catalysis.py::test_force_above_limit_is_refused"
+      fixtures: ["tests/fixtures/catalysis/neb_h2"]
+      note: "真实链式 NEB 输出（端点无 OUTCAR、顶层能量恒 0）；拒绝判定有正/反用例"
+
+  - recipe: workfunction
+    type: surface
+    status: covered
+    evidence: recorded
+    caveats:
+      - "Al(111) 功函数随层数 3.92→4.01 eV（4→8 层）仍有 0.09 eV 漂移；Bader 电荷未做"
+    real_case:
+      host: test-host
+      date: "2026-11-25"
+      system: "Al(111) 4 层（16 Al）、16 Å 真空；PBE/ENCUT=400"
+      command: "assayer workfunction dir:... --axis c"
+      key_values:
+        - name: 功函数（4 层）
+          value: 3.91847
+          unit: eV
+          tolerance: 0.01
+        - name: 功函数（8 层）
+          value: 4.01018
+          unit: eV
+          tolerance: 0.01
+        - name: 真空平整度
+          value: 107.5
+          unit: meV
+          tolerance: 5.0
+    regression:
+      tests:
+        - "tests/test_surface_cli.py::test_workfunction_reports_vacuum_minus_fermi"
+        - "tests/test_surface.py::test_work_function_refuses_a_sloped_vacuum_and_reports_both_sides"
+      fixtures: ["tests/fixtures/locpot/Al4_slab_ngf.LOCPOT"]
+
+  - recipe: cohp
+    type: surface
+    status: blocked
+    evidence: recorded
+    reason: "集群无 LOBSTER，VASP 6.5.0 本身不写 COHPCAR：只能写 lobsterin 并解析现有 COHPCAR，本机无法产生真实 COHP"
+    real_case:
+      host: test-host
+      date: "2026-11-25"
+      system: "Al(111)-O 板层（P3-09 同体系）；`assayer cohp --write-inputs` 生成 lobsterin"
+      command: "assayer cohp dir:... --write-inputs"
+      key_values:
+        - name: lobsterin 写出
+          value: 成功（退出码 0）
+        - name: 缺 COHPCAR 时的退出码
+          value: 2
+          tolerance: 0
+    regression:
+      tests:
+        - "tests/test_surface_cli.py::test_cohp_reads_a_real_looking_cohpcar"
+        - "tests/test_surface_cli.py::test_cohp_write_inputs_emits_lobsterin"
+        - "tests/test_surface.py::test_parse_cohpcar_single_spin"
+      note: "COHPCAR 样本由 surface_builders 按 LOBSTER 列布局生成，不是真实产物"
+
+  - recipe: vdw_structure
+    type: vdw
+    status: covered
+    evidence: recorded
+    caveats:
+      - "D4 本机不可运行（需要 -DDFTD4 编译）；结合能 −55.1 与 Morse 阱深 39.5 meV/atom 差 15 meV 未分离"
+    real_case:
+      host: test-host
+      date: "2026-11-25"
+      system: "石墨 AB 4 原子；D3-BJ（IVDW=12）、ENCUT=520、12×12×4、ISIF=3"
+      command: "assayer submit examples/graphite_vdw.yaml --platform test-host && assayer interlayer"
+      key_values:
+        - name: 层间距（D3-BJ 弛豫）
+          value: 3.354
+          unit: Å
+          tolerance: 0.005
+        - name: c 轴
+          value: 6.708
+          unit: Å
+          tolerance: 0.005
+        - name: 层间距（PBE）
+          value: 3.763
+          unit: Å
+          tolerance: 0.005
+        - name: Morse 拟合 d0
+          value: 3.361
+          unit: Å
+          tolerance: 0.005
+        - name: 结合能（块体−单层）
+          value: -55.1
+          unit: meV/atom
+          tolerance: 2.0
+    regression:
+      tests:
+        - "tests/test_regression_real.py::test_graphite_ab_spacing_is_the_experimental_value"
+        - "tests/test_vdw_cli.py::test_interlayer_reports_both_spacings"
+        - "tests/test_vdw_cli.py::test_vdw_scan_fits_the_minimum"
+        - "tests/test_vdw.py::test_ivdw_numbering_matches_vasp_source"
+      fixtures: ["tests/fixtures/structures/graphite_AB.POSCAR"]
+
+  - recipe: heterostructure
+    type: vdw
+    status: covered
+    evidence: recorded
+    caveats:
+      - "1×1 胞把层间作用夸大：三种配准能量差 22 meV/atom，真实值 1–5；需要 2×2 共格胞"
+    real_case:
+      host: test-host
+      date: "2026-11-25"
+      system: "石墨烯/h-BN 双层；D3-BJ、20 Å 真空、ISIF=2；三个 --shift 配准"
+      command: "assayer heterostructure ... --shift 0,0 --gap 3.2 --vacuum 20 && assayer interlayer"
+      key_values:
+        - name: 层间距（s00）
+          value: 3.533
+          unit: Å
+          tolerance: 0.01
+        - name: 层间距（s13，最低能）
+          value: 3.350
+          unit: Å
+          tolerance: 0.01
+        - name: 层间距（s23）
+          value: 3.498
+          unit: Å
+          tolerance: 0.01
+    regression:
+      tests:
+        - "tests/test_regression_real.py::test_graphene_on_hbn_bilayer_spacing_round_trips"
+        - "tests/test_vdw_cli.py::test_heterostructure_builds_a_poscar"
+        - "tests/test_vdw.py::test_build_heterostructure_graphene_on_hbn"
+      fixtures: ["tests/fixtures/structures/grhbn_bilayer.POSCAR"]
+      note: "拼接器与集群上作业的 POSCAR 逐位一致（max|Δ|=1.1e-16）"

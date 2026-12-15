@@ -1,0 +1,31 @@
+# 示例计算请求：Al(111) 板层（4 层、2×2、真空 15 Å）的表面能（P3-02 稳定性验收）
+#
+# 物理要点：
+#   * 板层**必须**声明 `dimensionality: 2D`：`slab_vacuum` 校验器与偶极修正的真空轴
+#     判定都以它为前提；而且 assayer **不会**替你补真空（真空要已经在 POSCAR 里）。
+#   * 底部两层固定（POSCAR 带 Selective dynamics）：只放开表面侧，才是"单侧弛豫、
+#     另一侧近似体相"的标准板层模型。
+#   * 配方用 ISIF=2 固定晶胞：ISIF=3 会把真空"弛豫掉"（板层互相吸引），看起来还收敛。
+#   * 体相参考用同一泛函/ENCUT 的 fcc Al（examples/Al1_formation.yaml）。
+#
+# 用法（test-host 是占位平台名，换成你的平台）：
+#   assayer plan   examples/Al111_surface.yaml --explain
+#   assayer submit examples/Al111_surface.yaml --yes
+#   assayer status --poll ; assayer fetch
+#   assayer stability surface --slab run:Al-xxxx --bulk run:Al-yyyy --surfaces 2
+project: P3_02_Al111_surface
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/Al111_slab.POSCAR
+  properties:
+    dimensionality: 2D
+    metallicity: metal
+    magnetic: false
+    magnetic_order: NM
+
+calculations:
+  - type: stability
+    properties: [surface_energy]
+
+platform: local

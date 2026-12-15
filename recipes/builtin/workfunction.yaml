@@ -1,0 +1,194 @@
+# 配方：功函数 / 差分电荷（workfunction）—— 设计文档 §5「表面/界面」行（P3-09）
+#
+# 物理解法（两件事共用一套板层计算）：
+#   1. **功函数 W = E_vac − E_F**：E_vac 取 LOCPOT 在真空中央的平台值，E_F 取**同一份**
+#      OUTCAR 的 E-fermi。两个坑：① ``LVHAR=.TRUE.`` 会**盖掉** ``LVTOT``，LOCPOT 里
+#      只剩 Hartree 项（文件名与头部完全一样，看不出来），功函数会偏 0.1 eV 量级；
+#      ② 总势在真空里收敛很慢（实测 Al(111) 要 7 Å 才平），整段平均会让 W 偏低
+#      0.06–0.10 eV 且随真空厚度漂。
+#   2. **差分电荷 Δρ = ρ(板层+吸附质) − ρ(板层) − ρ(吸附质)**：三项必须**同一个晶胞、
+#      同一个 FFT 网格**。网格差一格时积分不再守恒（0.1 e 量级残差），而"看起来像
+#      电荷转移"。CHGCAR 里存的是 ``ρ·V``，逐点相减前要除以网格点数。
+#
+# 板层模型的硬要求：真空层 ≥10 Å（几何厚度）、板层厚度收敛、不对称板层先看真空台阶。
+schema: assayer.recipe/1
+
+id: workfunction
+version: 2.1.0
+calculation_type: surface
+description: >-
+  表面/界面性质：板层弛豫 + 总静电势静态（LVTOT，写 LOCPOT）与三套电荷密度
+  （板层+吸附质 / 板层 / 吸附质碎片，同晶胞同网格），产出功函数、差分电荷、
+  平面平均剖面与偶极矩。二维板层自动补 ≥15 Å 真空层。
+#: 差分电荷要三套电荷密度，所以本配方同时提供"能算"与"能减"的两种产出
+provides:
+  - work_function
+  - charge_density_difference
+  - fermi_level
+  - total_energy
+accuracy: balanced
+method: GGA
+
+method_bias:
+  LDA: -10
+  GGA: 0
+  GGA+U: 15
+  meta-GGA: 20
+  hybrid: 30
+
+applicability:
+  dimensionality: [3D, 2D, 1D, 0D]
+  metallicity: [metal, semiconductor, insulator]
+  magnetic_order: [NM, FM, AFM, FiM, para]
+  engine: [vasp]
+  requires_prerequisite: []
+
+modifiers:
+  - when:
+      contains_f: true
+    set: { lda_u: true, ldauu: auto, ldaul: auto, lmaxmix: 6 }
+    reason: "含 f 电子：4f/5f 的关联修正会移动 f 态相对费米能级的位置，功函数随之改变；比较不同板厚必须用同一套 U"
+
+  - when:
+      contains_heavy: true
+    set: { lasph: true, lreal: false }
+    reason: "含重元素：全势球修正（LASPH）影响表面偶极与真空能级"
+
+  - when:
+      metallicity: metal
+    set: { ismear: -5, sigma: 0.05 }
+    reason: "金属表面：四面体法（ISMEAR=-5，带 Blöchl 修正）；功函数依赖费米能级，金属必须用正确的费米面占据处理"
+
+  - when:
+      metallicity: [semiconductor, insulator]
+    set: { ismear: 0, sigma: 0.05 }
+    reason: "半导体/绝缘体表面：高斯展宽（ISMEAR=0）稳定 SCF；表面态常让四面体法在板层模型上振荡"
+
+  # 二维/板层：真空层 ≥15 Å + 偶极修正 + 输出静电势（功函数的前提）
+  - when:
+      dimensionality: 2D
+    set: { vacuum_thickness: 15.0, dipole_correction: true, lvtot: true }
+    reason: "二维板层：真空层 ≥15 Å 并开偶极修正，否则周期镜像之间的虚假电场会让真空能级倾斜、功函数系统性偏移（VASP 不会报错）"
+
+  - when:
+      vdw_dominated: true
+    set: { ivdw: 12, dispersion: D3 }
+    reason: "vdW 主导体系：加 D3(BJ) 校正（**IVDW=12 是 BJ、11 是零阻尼**，见 P3-10 记录），否则层间距与层间耦合错误，表面能/功函数随之偏移"
+
+  - when:
+      num_sites: ">100"
+    set: { lreal: true, algo: Fast }
+    reason: "大板层（>100 原子）：实空间投影 + Fast 算法，避免 SCF 内存与耗时爆炸"
+
+depends_on:
+  - recipe: structure_optimization
+    outputs: [CONTCAR, CHGCAR]
+    pass_to: { poscar: CONTCAR, chgcar: CHGCAR }
+
+engines:
+  vasp:
+    functional: PBE
+    fingerprint_keys: [functional, ENCUT, KPOINTS_density, LDAU, POTCAR_hash, LVTOT, LVHAR]
+    steps:
+      - name: relax_slab
+        description: 板层弛豫（ISIF=2）：真空层由 poscar 截面按 vacuum_thickness 补齐
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-5
+          NELM: 200
+          IBRION: 2
+          ISIF: 2
+          NSW: 200
+          EDIFFG: -0.02
+          ISYM: 2
+          # 层状/吸附体系：色散校正对表面能与层间距都有实质影响
+          IVDW: 12
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 48
+
+      - name: potential
+        description: >-
+          总静电势静态：**只写 LVTOT**（LVHAR 会盖掉它，LOCPOT 只剩 Hartree 项）。
+          功函数 = 真空中央的 LOCPOT 平台 − 本步 OUTCAR 的 E-fermi
+        depends_on_step: relax_slab
+        restart_from: { poscar: CONTCAR, chgcar: CHGCAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-6
+          NELM: 200
+          ALGO: Normal
+          ICHARG: 1
+          IBRION: -1
+          NSW: 0
+          ISYM: 2
+          LVTOT: true
+          LVHAR: false
+          IVDW: 12
+          LWAVE: false
+          LCHARG: false
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 60
+
+      - name: charge_density
+        description: >-
+          差分电荷的"总"项：LCHARG 写 CHGCAR。板层与吸附质碎片要用**同一个晶胞**
+          各算一次（删掉对方的原子、保留晶胞与 FFT 网格），三份才能逐点相减
+        depends_on_step: relax_slab
+        restart_from: { poscar: CONTCAR, chgcar: CHGCAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-6
+          NELM: 200
+          ICHARG: 1
+          IBRION: -1
+          NSW: 0
+          ISYM: 2
+          LVTOT: false
+          LCHARG: true
+          IVDW: 12
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 60
+
+validation:
+  - check: scf_converged
+    message: "静电势与费米能级都要求 SCF 收敛；未收敛时真空平台不平、功函数随之漂移"
+  - check: ionic_converged
+    value: 0.02
+    tolerance: 0.02
+    severity: warning
+  - check: work_function_reported
+    severity: info
+    value: 10.0
+    message: "核对真空层是否 ≥10 Å（几何厚度）、E_vac 是否取自真空中央：总势要 7 Å 才平，整段平均会让 W 偏低"
+  - check: lvhar_not_set
+    severity: error
+    message: "LVHAR=.TRUE. 会让 LOCPOT 只剩 Hartree 项（盖掉 LVTOT），功函数与 E_F 不同源"
+
+parsers: [outcar_vasp, locpot_vasp, chgcar_vasp]
+
+resource_profile:
+  cores_per_node: 32
+  cores_min: 8
+  # 板层模型原子数大、k 点密，差分电荷还要额外的碎片计算
+  nodes_per_100_atoms: 2
+  walltime_hours_per_100_atoms: 24
+  memory_gb_per_node: 128
+
+notes:
+  - "功函数 W = E_vac − E_F：E_vac 取真空**中央**（默认 min(25% 真空, 4 Å)）。实测 Al(111) 的 4/6/8 层与 16/18/30 Å 真空五个算例给出 3.97–4.01 eV（极差 0.03 eV）"
+  - "E_vac 与 E_F 的**绝对值**随晶胞长度漂（G=0 约定），但 W 不变——跨晶胞比较时只能比 W"
+  - "差分电荷 Δρ 的三项必须同晶胞同网格：换过 PREC/ENCUT/ADDGRID 就会差一格，积分不再守恒（工具按 0.02 e 容差拒绝）"
+  - "CHGCAR 里的数是 ρ·V 而不是 ρ：逐点相减前除以网格点数（assayer 的 engines/vasp/chgcar.py 有 electrons_per_point）"
+  - "板厚收敛是隐性陷阱：金属板通常 5–7 层已够，半导体/氧化物表面的功函数会随层数震荡（量子限域）"
+  - "不对称板层先在真空里看宏观台阶：开偶极修正后 VASP 会把修正势写进 LOCPOT，真空可能反而更斜——此时真空中央的平均值仍与不修正一致"

@@ -1,0 +1,231 @@
+# 配方：磁各向异性（magnetic_anisotropy）—— 设计文档 §5「磁性」行（P1-08 / P3-06）
+#
+# 物理解法：磁晶各向异性能 MAE = E(难磁化方向) − E(易磁化方向)，是 **meV 量级**的能量差
+# （3d 轻元素只有几十 μeV），因此：
+#   1. 必须非共线 + 自旋轨道耦合（LNONCOLLINEAR + LSORBIT，由 **vasp_ncl** 执行）；
+#   2. 至少两个互相垂直的磁化方向，**每个方向一次独立作业**；
+#   3. 两个方向必须用完全相同的 k 网格、展宽、FFT 网格与 EDIFF。
+#
+# ── P3-06 实测后才写下的六条（都不是"文档上抄的"）────────────────────────────
+#   a) 非共线的 MAGMOM 必须是 **3N** 个数：给 N 个数时 VASP 直接
+#      「ERROR ... has to be a list of 3*NIONS values」并退出（干净拒绝，但要排完队才发现）；
+#   b) MAGMOM 与 OUTCAR 里的 magnetization 分量都在**自旋子基底**（σ₃ ∥ SAXIS）里，
+#      不是笛卡尔分量——所以方向由引擎写成 SAXIS + 局域 z 的 MAGMOM，别手抄笛卡尔矢量；
+#   c) 逐位点磁矩表（`magnetization (x)` 的 s/p/d/f 表）要 **LORBIT ≥ 1** 才印；
+#   d) 金属上 `ISMEAR=-5` + `EDIFF=1E-8` **收敛不到**（Co 88 步后仍在 1.5E-5 eV 摆动，
+#      会撞 NELM）——方向扫描改用高斯展宽 + EDIFF=1E-7，两个方向同一套展宽使系统误差相消；
+#   e) 不同磁化方向的**磁性点群不同** ⇒ 不可约 k 点集不同 ⇒ 必须 `ISYM=0`，否则两个方向的
+#      能量差里混进了采样差异（8³ 实测：ISYM=2 的 90 个点与 ISYM=0 的 512 个点差 1.2 μeV/原子，
+#      与 3d 元素的 MAE 同量级）；
+#   f) MAE 必须带误差地板：同一方向换 SAXIS 重复算、以及**对称等价方向**（真值 0）的差，
+#      两者就是 `assayer magnetic` 报的 noise / null_test。
+#
+# 含 f 电子自动加 +U（4f 体系如 Nd2Fe14B 的 MAE 对 U 值极其敏感），
+# 含重元素自动打开 SOC（5d 元素的 SOC 是 MAE 的主来源）。
+schema: assayer.recipe/1
+
+id: magnetic_anisotropy
+version: 2.0.0
+calculation_type: magnetic
+description: >-
+  磁晶各向异性：共线 SCF 给出可靠基态、逐位点磁矩与 CHGCAR 自旋密度，再用非共线 + SOC
+  （LNONCOLLINEAR + LSORBIT + SAXIS）分别算两个（或多个）磁化方向的能量，得到 MAE。
+  含 f 电子自动加 +U；含重元素自动开启 SOC。
+provides:
+  - magnetic_moments
+  - magnetocrystalline_anisotropy
+  - anisotropy_energy
+  - spin_density
+  - total_energy
+accuracy: accurate
+method: GGA
+
+method_bias:
+  LDA: -10
+  GGA: 0
+  GGA+U: 15
+  meta-GGA: 20
+  hybrid: 30
+
+applicability:
+  dimensionality: [3D, 2D, 1D, 0D]
+  metallicity: [metal, semiconductor, insulator]
+  # MAE 只在有长程磁序时才有定义：非磁/顺磁体系不适用
+  magnetic_order: [FM, AFM, FiM]
+  engine: [vasp]
+  requires_prerequisite: []
+
+modifiers:
+  - when:
+      contains_f: true
+    set: { lda_u: true, ldauu: auto, ldaul: auto, lmaxmix: 6 }
+    reason: "含 f 电子：4f 的强关联误差同时改变磁矩大小与轨道贡献，MAE 对 U 值极其敏感，不加 +U 得到的各向异性方向都可能是错的"
+
+  # 重元素的 SOC 是磁各向异性的主要来源：必须显式打开
+  - when:
+      contains_heavy: true
+    set: { spin_orbit: true, lsorbit: true, lasph: true }
+    reason: "含重元素（5d/6p）：自旋轨道耦合是磁晶各向异性的主来源，不打开 SOC 会得到接近零的各向异性"
+
+  # ⚠️ 这里**不用 ISMEAR=-5**：实测金属 + SOC 时四面体法在 EDIFF=1E-7 下能量抖动 1E-5 量级，
+  # 收敛判据永远达不到；两方向用同一套高斯展宽，展宽误差在差值里基本相消。
+  - when:
+      metallicity: metal
+    set: { ismear: 0, sigma: 0.05 }
+    reason: "金属磁性体系：高斯展宽（ISMEAR=0，SIGMA=0.05）。MAE 对费米面附近的占据极敏感，展宽方式必须在所有方向间完全一致；实测四面体法（-5）在此精度下不收敛"
+
+  - when:
+      metallicity: [semiconductor, insulator]
+    set: { ismear: 0, sigma: 0.05 }
+    reason: "半导体/绝缘体磁性体系：高斯展宽（ISMEAR=0）稳定 SOC 计算的 SCF，并与金属分支保持同一套口径"
+
+  - when:
+      dimensionality: 2D
+    set: { vacuum_thickness: 15.0, dipole_correction: true, lvtot: true }
+    reason: "二维磁体：真空层 ≥15 Å 并开偶极修正；二维体系是易磁化方向由形状/偶极各向异性主导，真空不足会得到虚假的垂直各向异性"
+
+  - when:
+      vdw_dominated: true
+    set: { ivdw: 11, dispersion: D3 }
+    reason: "vdW 主导体系：加 D3(BJ) 校正，否则层间距偏大，层间磁耦合与各向异性都会偏移"
+
+  - when:
+      num_sites: ">100"
+    set: { lreal: true, algo: Fast }
+    reason: "大体系（>100 原子）：实空间投影 + Fast 算法；非共线 SOC 的自旋子波函数使内存需求翻倍，大体系必须降内存"
+
+depends_on:
+  - recipe: structure_optimization
+    outputs: [CONTCAR, CHGCAR]
+    pass_to: { poscar: CONTCAR, chgcar: CHGCAR }
+
+engines:
+  vasp:
+    functional: PBE
+    fingerprint_keys: [functional, ENCUT, KPOINTS_density, LDAU, POTCAR_hash, LSORBIT, SAXIS]
+    steps:
+      # ── ① 共线基态：磁矩、自旋密度（CHGCAR）与 SOC 计算的起始电荷密度 ──
+      - name: scf_collinear
+        description: >-
+          共线自洽基态：给可靠的起始电荷密度与磁矩，并且是**唯一**带 LCHARG 的作业——
+          CHGCAR 的磁化密度块就是"自旋密度"的一手数据。
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-7
+          NELM: 120
+          ALGO: Normal
+          AMIX: 0.2
+          BMIX: 0.0001
+          IBRION: -1
+          NSW: 0
+          ISYM: 2
+          ISPIN: 2
+          LASPH: true
+          # 逐位点磁矩表（s/p/d/f）只有 LORBIT ≥ 1 才印
+          LORBIT: 11
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 48
+
+      # ── ② 方向扫描：每个方向一次独立作业，除方向外参数逐一相同 ──
+      - name: soc_axis_z
+        description: >-
+          非共线 + SOC，磁化沿 z（c 轴，候选易轴）：LNONCOLLINEAR + LSORBIT 由 vasp_ncl 执行，
+          ICHARG=11 固定共线基态的电荷密度
+        depends_on_step: scf_collinear
+        restart_from: { poscar: CONTCAR, chgcar: CHGCAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-7
+          NELM: 120
+          ALGO: Normal
+          AMIX: 0.2
+          BMIX: 0.0001
+          ICHARG: 11
+          # ── 非共线 + 自旋轨道耦合（引擎据此把可执行换成 vasp_ncl）──
+          LNONCOLLINEAR: true
+          LSORBIT: true
+          # 磁化方向（笛卡尔）：引擎把它写成 SAXIS，并把 MAGMOM 折成自旋子基底的 3N 个数
+          magnetization_axis: [0.0, 0.0, 1.0]
+          LASPH: true
+          # 不同磁化方向的磁性点群不同 ⇒ 不可约 k 集不同 ⇒ 必须关对称性
+          ISYM: 0
+          LORBIT: 11
+          IBRION: -1
+          NSW: 0
+          LWAVE: false
+          LCHARG: false
+          NCORE: auto
+          # 非共线的 NBANDS 要容纳 NELECT 条自旋子能带（每条 1 个电子），留足空带
+          nbands_factor: 2.0
+        kpoints:
+          scheme: auto_density
+          density: 32
+
+      - name: soc_axis_x
+        description: >-
+          非共线 + SOC，磁化沿 x（面内，候选难轴）：除 magnetization_axis 外所有参数必须与
+          soc_axis_z 完全一致，否则能量差里混进了方法学偏差
+        depends_on_step: scf_collinear
+        restart_from: { poscar: CONTCAR, chgcar: CHGCAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-7
+          NELM: 120
+          ALGO: Normal
+          AMIX: 0.2
+          BMIX: 0.0001
+          ICHARG: 11
+          LNONCOLLINEAR: true
+          LSORBIT: true
+          magnetization_axis: [1.0, 0.0, 0.0]
+          LASPH: true
+          ISYM: 0
+          LORBIT: 11
+          IBRION: -1
+          NSW: 0
+          LWAVE: false
+          LCHARG: false
+          NCORE: auto
+          nbands_factor: 2.0
+        kpoints:
+          scheme: auto_density
+          density: 32
+
+validation:
+  - check: scf_converged
+    message: "两个方向都必须收敛；任一步未收敛时 MAE 只是噪声"
+  - check: magnetic_moment_reported
+    severity: error
+    message: "必须核对两个方向的磁矩大小（应几乎相同）与方向（应分别沿 z 与 x）；方向没转过去说明 MAGMOM 的 3N 个分量没给对"
+  - check: anisotropy_energy_resolution
+    value: 1.0E-4
+    severity: warning
+    message: "MAE 在 meV 量级：若信号低于两倍噪声地板，先加密 k 网格、收紧 EDIFF、并确认两个方向用的是同一套 k 点"
+
+parsers: [outcar_vasp, magnetization]
+
+resource_profile:
+  cores_per_node: 32
+  cores_min: 8
+  # 非共线 SOC 的自旋子波函数让内存与耗时都翻倍，且每个方向是一次独立作业
+  nodes_per_100_atoms: 2
+  walltime_hours_per_100_atoms: 48
+  memory_gb_per_node: 128
+  license_tokens: 4
+
+notes:
+  - "非共线 + SOC 只能由 vasp_ncl 执行：引擎在 LNONCOLLINEAR/LSORBIT 打开时把可执行逻辑名写成 vasp_ncl，平台层按 env.executables 查表；平台没注册就报错，而不是回退 vasp_std"
+  - "MAGMOM 必须 3N 个数（实测：给 N 个时 VASP 报 ERROR 并退出）；本配方不写死磁矩：由材料/项目层按元素给量值，方向由 magnetization_axis 决定"
+  - "MAGMOM 与 OUTCAR 的 magnetization 分量在自旋子基底（σ₃ ∥ SAXIS）里，不是笛卡尔分量；OUTCAR 会印「SAXIS → cartesian」变换矩阵，assayer 用它换算方向"
+  - "逐位点磁矩表（s/p/d/f）要 LORBIT ≥ 1 才印；自旋密度取共线步的 CHGCAR（磁化密度块 = ρ↑−ρ↓，其积分应等于 OUTCAR 总磁矩）"
+  - "MAE = E(难轴) − E(易轴)，正数表示易轴就是参考方向；两个方向只能定单轴常数 K₁，要 K₂ 需第三个方向（如 45° 或 [110]）"
+  - "两个方向的 k 网格、展宽、FFT 网格（NGX/NGY/NGZ）、EDIFF 必须逐一相同；ISYM 必须为 0（各方向的不可约 k 集不同）"
+  - "杂化泛函不支持 SAXIS ≠ 0 0 1（VASP Wiki 明示）：开 LHFCALC 时引擎不写 SAXIS，改把方向写进 MAGMOM（自旋子基底与笛卡尔基底重合）"
+  - "3d 轻元素（Fe/Co/Ni）的 MAE 只有几十 μeV～meV：必须报出噪声地板（同方向换 SAXIS 重复 + 对称等价方向的零点），否则读数没有意义"

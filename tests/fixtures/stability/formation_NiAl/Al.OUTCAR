@@ -1,0 +1,46 @@
+ vasp.6.5.0 16Dec24 (build Dec 11 2025 13:43:48) complex                         
+ executed on             LinuxGNU date 2026.11.22  14:04:53
+ running    8 mpi-ranks, with    1 threads/rank, on    1 nodes
+ distrk:  each k-point on    8 cores,    1 groups
+ distr:  one band on NCORE=   8 cores,    1 groups
+
+
+--------------------------------------------------------------------------------------------------------
+
+
+ INCAR:
+   SYSTEM = Al/formation_energy:static
+   PREC = Accurate
+   ENCUT = 479
+   NELM = 200
+   ALGO = Normal
+   LWAVE = .FALSE.
+   LCHARG = .TRUE.
+   ISYM = 2
+   NCORE = 8
+   ISMEAR = -5
+   SIGMA = 0.05
+   ISPIN = 1
+   ICHARG = 1
+   NBANDS = 8
+   IBRION = -1
+   NSW = 0
+
+ POTCAR:    PAW_PBE Al 04Jan2001                  
+ POTCAR:    PAW_PBE Al 04Jan2001                  
+   SHA256 =  17880443556af62b473fe41b62a467bd001ad55d2cabe504a3f22e34d4e9db96 Al/POTCAR             
+   COPYR  = (c) Copyright 04Jan2001 Georg Kresse                                                    
+   COPYR  = This file is part of the software VASP. Any use, copying, and all other rights are regul
+   COPYR  = If you do not have a valid VASP license, you may not use, copy or distribute this file. 
+   VRHFIN =Al: s2p1                                                                                 
+   LEXCH  = PE                                                                                      
+   EATOM  =    53.5387 eV,    3.9350 Ry                                                             
+                                                                                                    
+   TITEL  = PAW_PBE Al 04Jan2001                                                                    
+   LULTRA =        F    use ultrasoft PP ?                                                          
+...
+------------------------ aborting loop because EDIFF is reached ----------------------------------------
+   NSW = 0
+   NSW    =      0    number of steps for IOM
+  free  energy   TOTEN  =        -3.74636854 eV
+ General timing and accounting informations for this job:

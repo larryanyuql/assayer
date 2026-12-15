@@ -1,0 +1,42 @@
+# assayer 项目自身的忽略项（仓库根的 .gitignore 已排除 .venv/、POTCAR、.assayer/ 等）
+#
+# 这里只补 assayer 目录特有的东西：本地 wheel 缓存、调试脚本、运行态。
+
+# 本地 wheel 缓存（pip 在本机极慢时用来做离线安装，不入库）
+.probe/
+.probe2/
+.mirrortest/
+.pip-*.log
+.frozen.txt
+
+# 本地临时运行目录（把 --project 指到这里做手工验收）
+.tmp-run/
+.tmp-dbg/
+.dbg*.py
+.fix*.py
+# README「手工验收一圈」用的目录（ASSAYER_HOME / ASSAYER_PROJECT 指到这里）
+.acceptance/
+
+# pre-commit 缓存（本机 %USERPROFILE%\.cache 不可写，只能指到项目内，见 README）
+.pre-commit-cache/
+
+# pytest / mypy / import-linter / ruff 的缓存与临时目录
+.pytest-tmp/
+.pytest_cache/
+.mypy_cache/
+.import_linter_cache/
+.ruff_cache/
+
+# 本机 pip 抽风时会在**当前目录**留下这些目录（数十 MB，绝不入库）
+pip-*/
+pytest-of-*/
+
+# 调试脚本里 tempfile.mkdtemp() 在 CWD 建的临时目录（assayer/tmpXXXX、assayer/t-XXXX）
+tmp??????*/
+t-*/
+
+# ssh 排查时的临时密钥副本目录（**绝不入库**；私钥请放 ~/.ssh 或 %USERPROFILE%\.dsh\ssh）
+.tmp-keytest/
+
+# 项目级运行态（当 --project 指向 assayer 目录时）
+.assayer/

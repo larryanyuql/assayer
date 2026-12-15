@@ -1,0 +1,31 @@
+#!/bin/bash
+# ─────────────────────────────────────────────────────────────────────────────
+# 由 assayer 渲染的提交脚本（模板真源：src/assayer/platforms/templates/job.pbs.j2）
+#   assayer 作业：{{ step.id }}
+#   配方：{{ step.recipe_id }} v{{ step.recipe_version }}
+#   引擎：{{ engine }}（运行规范：{{ executable }}{% if arguments %} {{ arguments }}{% endif %} → {{ stdout }}）
+#   计划指纹：{{ plan_fingerprint }}
+#   渲染时间：{{ rendered_at }}
+#
+# 不要手工改这个文件：它是生成物。要改参数请改 recipes/*.yaml 或平台配置。
+# ─────────────────────────────────────────────────────────────────────────────
+#PBS -N {{ job_name }}
+#PBS -q {{ queue }}
+#PBS -l nodes={{ resources.nodes }}:ppn={{ resources.cores_per_node }}
+#PBS -l walltime={{ resources.walltime }}
+{% if resources.memory_gb %}
+#PBS -l mem={{ resources.memory_gb | int }}gb
+{% endif %}
+#PBS -j oe
+{% if account %}
+#PBS -A {{ account }}
+{% endif %}
+{% if mail_type and mail_user %}
+#PBS -M {{ mail_user }}
+#PBS -m {{ mail_type }}
+{% endif %}
+
+{% set workdir_comment = "# qsub 把 $PBS_O_WORKDIR 设成提交时的 cwd ⇒ 用它；没有时退回脚本所在目录" %}
+{% set workdir_expr = '"${PBS_O_WORKDIR:-$(cd "$(dirname "$0")" && pwd)}"' %}
+{% set job_id_echo = 'echo "PBS_JOBID=${PBS_JOBID:-unknown}"' %}
+{% include "_body.j2" %}

@@ -1,0 +1,46 @@
+ vasp.6.5.0 16Apr2025 (build Nov 12 2025 14:19:23) complex                        
+ POSCAR: Si2 assayer regression fixture -- REAL vasp_std 6.5.0 layout
+  (this sample is trimmed to the parts the assayer parser actually reads:
+   banner/optimizer block, the SCF + ionic loop, the TOTAL-FORCE block and the
+   timing tail; the real run it comes from is the 2-atom Si primitive cell,
+   ENCUT=400 eV, Gamma-centred 8x8x8, ISIF=2, EDIFFG=-0.01)
+
+  optimizer:                                  IBRION =      2  ISIF =      2
+  EDIFFG = -.100E-01   EDIFF =  .100E-05
+  ISPIN  =      1
+  ENCUT  =  400.0 eV
+  ISMEAR =     0;  SIGMA  =   0.050
+  KPOINTS: Gamma-centred 8 8 8
+
+--------------------------------------- Iteration      1(   1) ---------------------------------------
+  free  energy   TOTEN  =         5.28443147 eV
+  energy(sigma->0) =         5.28576245
+
+--------------------------------------- Iteration      2(   1) ---------------------------------------
+  free  energy   TOTEN  =       -10.81975849 eV
+  energy(sigma->0) =       -10.81975849
+
+--------------------------------------- Iteration      5(   1) ---------------------------------------
+  free  energy   TOTEN  =       -11.02162307 eV
+  energy(sigma->0) =       -11.02162307
+
+--------------------------------------- Iteration      6(   2) ---------------------------------------
+  free  energy   TOTEN  =       -10.83926407 eV
+  energy(sigma->0) =       -10.83926407
+
+--------------------------------------- Iteration     11(   2) ---------------------------------------
+  free  energy   TOTEN  =       -10.84056064 eV
+  energy(sigma->0) =       -10.84056064
+
+ POSITION                                       TOTAL-FORCE (eV/Angst)
+ -----------------------------------------------------------------------------------
+      0.00000      0.00000      0.00000        -0.000000     -0.000000     -0.000000
+      1.35750      1.35750      1.35750         0.000000      0.000000      0.000000
+ -----------------------------------------------------------------------------------
+    total drift:                               -0.000000     -0.000000      0.000000
+
+ reached required accuracy - stopping structural energy minimisation
+
+ General timing and accounting informations for this run:
+  Total CPU time used (sec):        5.445
+  Elapsed time (sec):               5.433

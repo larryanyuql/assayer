@@ -1,0 +1,167 @@
+# 配方：能带结构（band_structure）—— 设计文档 §5「电子结构」行（任务 P1-08）
+#
+# 物理解法：拿结构优化后的 CONTCAR + CHGCAR，**固定电荷密度**（ICHARG=11）
+# 沿高对称路径非自洽求解本征值。为什么必须 ICHARG=11：重新自洽会让 k 路径上
+# 各点的占据数被展宽"抹平"，带边位置与带隙随 k 点漂移，能带图好看但不可比。
+#
+# 泛函取舍（method: GGA，accuracy: balanced）：
+#   * GGA(+U) 的带隙系统性低估——Si 约 0.6 eV、宽带隙氧化物可差 1–2 eV；
+#   * 本配方只为"带边形状 / 带隙量级 / 轨道成分"服务，定量带隙请换 HSE06（见 notes）。
+schema: assayer.recipe/1
+
+id: band_structure
+version: 1.0.0
+calculation_type: electronic_structure
+description: >-
+  能带结构：先自洽 SCF 写出 CHGCAR，再以 ICHARG=11 固定电荷密度、沿高对称
+  路径（Line_mode）非自洽求解本征值，产出能带图、带隙与费米能级。
+  含 f 电子自动加 +U；k 网格步（SCF）金属用四面体法（ISMEAR=-5）、半导体/绝缘体
+  用高斯展宽；线模式能带步一律高斯小展宽（路径 k 点不是网格，四面体法无意义）。
+provides:
+  - band_structure
+  - band_gap
+  - fermi_level
+  - eigenvalues
+  - total_energy
+accuracy: balanced
+method: GGA
+
+method_bias:
+  LDA: -10
+  GGA: 0
+  GGA+U: 15
+  meta-GGA: 20
+  hybrid: 30
+
+applicability:
+  dimensionality: [3D, 2D, 1D, 0D]
+  metallicity: [metal, semiconductor, insulator]
+  magnetic_order: [NM, FM, AFM, FiM, para]
+  engine: [vasp]
+  requires_prerequisite: []
+
+# ── 修饰符：材料性质 → 参数改写；每条都带 reason（plan --explain 会打印）──
+modifiers:
+  - when:
+      contains_f: true
+    set: { lda_u: true, ldauu: auto, ldaul: auto, lmaxmix: 6 }
+    reason: "含 f 电子：4f/5f 的强关联自相互作用误差会让带隙、带边位置与磁矩系统性失真，必须加 +U（U 值由平台的 U 表解析）"
+
+  - when:
+      contains_heavy: true
+    set: { lasph: true, lreal: false }
+    reason: "含重元素：需全势球修正（LASPH）并关闭实空间投影，否则带隙与能量有可见误差"
+
+  - when:
+      metallicity: metal
+    # 步骤作用域：四面体法要 k 网格才有意义，**线模式能带步的 k 点不是网格**
+    # （路径沿高对称线取点），所以 -5 只给自洽步。能带步自己在模板里写 ISMEAR=0
+    # 配小展宽（见 steps.band.incar），那里要的是"能量准确"，不是"占据好看"。
+    steps: [scf]
+    set: { ismear: -5, sigma: 0.05 }
+    reason: "金属：四面体法（ISMEAR=-5，带 Blöchl 修正）给出正确的费米面占据，避免总能/带边被展宽拖偏；仅用于 k 网格步（能带步是线模式，那里用高斯小展宽）"
+
+  - when:
+      metallicity: [semiconductor, insulator]
+    set: { ismear: 0, sigma: 0.05 }
+    reason: "半导体/绝缘体：高斯展宽（ISMEAR=0）稳定 SCF；带隙体系用 -5（四面体）在 k 点不足时会报错或压低总能"
+
+  - when:
+      band_gap_ev: ">3.0"
+    set: { ismear: 0, sigma: 0.03 }
+    reason: "宽带隙（>3 eV）：减小展宽避免把带边态抹进带隙；同时提示 GGA 会低估这种带隙，定量结果请用 HSE06"
+
+  - when:
+      dimensionality: 2D
+    set: { vacuum_thickness: 15.0, dipole_correction: true, lvtot: true }
+    reason: "二维体系：真空层 ≥15 Å 并开偶极修正，否则周期镜像之间的虚假电场会让带边与真空能级对齐错位"
+
+  - when:
+      vdw_dominated: true
+    set: { ivdw: 11, dispersion: D3 }
+    reason: "vdW 主导体系：加 D3(BJ) 校正，否则层间距偏大、层间色散与带隙随之偏移"
+
+depends_on:
+  - recipe: structure_optimization
+    outputs: [CONTCAR, CHGCAR]
+    pass_to: { poscar: CONTCAR, chgcar: CHGCAR }
+
+# ── VASP 渲染模板 ──
+engines:
+  vasp:
+    functional: PBE
+    fingerprint_keys: [functional, ENCUT, KPOINTS_density, LDAU, POTCAR_hash, ICHARG, ISPIN]
+    steps:
+      - name: scf
+        description: 自洽基态：写出 CHGCAR 供能带步固定电荷密度（静态，不再动离子）
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-6
+          NELM: 120
+          ALGO: Normal
+          IBRION: -1
+          NSW: 0
+          ISYM: 2
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 40
+
+      - name: band
+        description: 非自洽能带：ICHARG=11 读入 CHGCAR 固定电荷，沿高对称路径求本征值
+        depends_on_step: scf
+        restart_from: { poscar: CONTCAR, chgcar: CHGCAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-6
+          NELM: 120
+          ALGO: Normal
+          # 固定基态电荷密度：能带只解本征值，不重新自洽
+          ICHARG: 11
+          IBRION: -1
+          NSW: 0
+          # 线模式 k 点沿高对称线取，**不是网格** ⇒ 不能用四面体法（ISMEAR=-5）：
+          # 那里要的是本征值准确，用高斯小展宽读占据/费米面即可。金属修饰符已被
+          # 限定到 scf 步（见上方 modifiers 的 steps: [scf]），不会覆盖这里。
+          ISMEAR: 0
+          SIGMA: 0.05
+          # 线模式不需要对称性约化 k 点（路径点本身就是显式给出的）
+          ISYM: 0
+          LWAVE: false
+          LCHARG: false
+          NCORE: auto
+        kpoints:
+          scheme: line
+          path: auto_high_symmetry
+          # 路径插值密度（点数/Å⁻¹）：金属费米面附近的线性带需要更密
+          line_density: 60
+
+validation:
+  - check: scf_converged
+    message: "SCF 残差未达标时能带本征值（尤其带隙）不可信"
+  - check: band_gap_positive_if_semiconductor
+    severity: warning
+    message: "半导体/绝缘体若算出零带隙或带隙反转，先检查是否漏了 +U 或磁态选错"
+  - check: band_gap_vs_reference
+    tolerance: 0.5
+    severity: warning
+    message: "GGA 带隙相对参考值通常低估 0.3–1.5 eV；超出容差请改用 HSE06 而不是调 ENCUT"
+
+parsers: [outcar_vasp, eigenval_band]
+
+resource_profile:
+  cores_per_node: 32
+  cores_min: 8
+  nodes_per_100_atoms: 1
+  walltime_hours_per_100_atoms: 10
+  memory_gb_per_node: 128
+
+notes:
+  - "ICHARG=11 依赖上一步的 CHGCAR；若缓存里缺 CHGCAR，VASP 会退回自洽并静默改变带边——本配方把 CHGCAR 写进 pass_to 就是为了让这条依赖可见"
+  - "定量带隙（发表级）必须换 HSE06：本仓库的 hybrid 配方需在 INCAR 里同时给 LHFCALC=.TRUE. / AEXX=0.25 / HFSCREEN=0.2，并用 GW 版赝势核对；GGA 的带隙只能用于趋势与筛选"
+  - "金属体系能带穿过费米能级：报出的 band_gap 应为 0，selector 判定金属性时不会把本配方当成带隙来源"
+  - "线模式的 k 路径由材料对称性自动生成；路径点数与线性带段的采样密度决定了有效质量能否拟合（见 effective_mass 配方）"

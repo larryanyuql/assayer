@@ -1,0 +1,26 @@
+# 示例计算请求：bcc Fe（2 原子）的总 DOS / PDOS —— ISPIN=2 真实样本（P3-01 未决项 5）
+#
+# 与 Fe1_band.yaml 是**两次独立请求**（band 与 dos 两个配方的 provides 有交集，同时
+# 点名会互相淘汰）。dos_projected 的 scf 步用 LORBIT=11，与 band_structure 的 scf
+# 指纹不同，因此**不会**互相命中 CAS——这是预期行为，两次各跑一遍 SCF。
+#
+# 用法（在仓库根目录；test-host 是占位平台名，换成你的平台）：
+#   $A submit examples/Fe1_dos.yaml --platform test-host --yes
+#   $A status --poll ; $A fetch ; $A plot --kind dos --pdos Fe:d --pdos Fe:s --pdos Fe:p
+project: Fe1_ispin2_dos
+
+material:
+  source: poscar
+  path: ../tests/fixtures/structures/Fe1.POSCAR
+  properties:
+    dimensionality: 3D
+    metallicity: metal
+    magnetic: true
+    magnetic_order: FM
+    magnetic_moments:
+      Fe: 5.0
+
+calculations:
+  - type: electronic_structure
+    properties: [dos, pdos]
+platform: local

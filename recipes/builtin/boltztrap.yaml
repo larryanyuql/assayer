@@ -1,0 +1,175 @@
+# 配方：玻尔兹曼输运（boltztrap）—— 设计文档 §5「输运性质」行（P3-07）
+#
+# 物理解法：常数弛豫时间近似（CRTA）下的半经典输运
+#     σ_ij/τ = e²/(N_k V) Σ v_i v_j (-∂f/∂E)
+#     S_ij  = -(1/eT)·L1/L0       （电子电荷取绝对值 ⇒ n 型为负）
+#     κ_ij/τ = 1/(T N_k V) Σ v_i v_j (E-μ)² (-∂f/∂E)
+# 三件事决定成败，而且**没有一个会报错**：
+#
+#   a) **k 网格必须是完整网格**：速度靠差分，差分靠邻居。VASP 的 ``ISYM=0`` 仍会做
+#      时间反演约化（P3-07 实测：16³ 只给 2052 个点，不是 4096），邻居就没了。
+#      所以这一步硬写 ``ISYM = -1``（连时间反演都不约化）。``assayer transport`` 会
+#      从 k 点本身反推网格形状，凑不出笛卡尔积就**拒绝判定**。
+#   b) **半导体必须给定载流子浓度**：本征 Si 在 300 K 的自由载流子比 k 网格能分辨的
+#      下限还少，"自洽费米能"只会给出 0 电导率。用 ``assayer transport --doping``
+#      指定 n（负=电子、正=空穴）。金属不用给（费米面就是物理情形）。
+#   c) **τ 只能自己给**：CRTA 只能给出 σ/τ、κ/τ、μ/τ 与无量纲的 Lorenz 数。
+#      绝对电导率需要 τ（``--tau``）；形变势/电声耦合得到的 τ 属于另外的任务。
+#
+# 网格密度：输运积分是"费米面附近的求和"，对 k 密度比对总能敏感得多。本配方用
+# 75 Å⁻¹（Si2 的 5.43 Å 原胞 ≈ 24³ = 13824 个点）；``assayer transport`` 支持多套
+# 网格并列，跨网格散布会自动报出来（同 P3-06 的 MAE 教训：不同网格的点绝不混算）。
+schema: assayer.recipe/1
+
+id: boltztrap
+version: 1.0.0
+calculation_type: transport
+description: >-
+  玻尔兹曼输运：高密度 k 网格自洽基态 + 全网格（ISYM=-1）非自洽能带，供 CRTA 下的
+  σ/τ、Seebeck、κ/τ、μ/τ，同时可导出 BoltzTraP2 的 case.energy/case.structure。
+  含 f 电子自动加 +U；金属自动改用四面体展宽。
+provides:
+  - conductivity
+  - seebeck_coefficient
+  - mobility
+  - transport_coefficients
+  - carrier_density
+  - fermi_level
+  - eigenvalues
+accuracy: accurate
+method: GGA
+
+method_bias:
+  LDA: -10
+  GGA: 0
+  GGA+U: 15
+  meta-GGA: 20
+  hybrid: 30
+
+applicability:
+  dimensionality: [3D, 2D]
+  # 1D/0D 体系没有费米面（输运积分退化），不给这条配方
+  metallicity: [metal, semiconductor, insulator]
+  magnetic_order: [NM, FM, AFM, FiM, para]
+  engine: [vasp]
+  requires_prerequisite: []
+
+modifiers:
+  - when:
+      contains_f: true
+    set: { lda_u: true, ldauu: auto, ldaul: auto, lmaxmix: 6 }
+    reason: "含 f 电子：f 态落在带隙里会同时改变载流子浓度与有效质量，输运量全错"
+
+  - when:
+      contains_heavy: true
+    set: { lasph: true, lreal: false }
+    reason: "含重元素：SOC 会劈开带边，严格说输运要非共线；本配方的解析链只支持共线/非磁（见 notes）"
+
+  - when:
+      metallicity: metal
+    set: { ismear: -5, sigma: 0.05 }
+    reason: "金属：四面体法（ISMEAR=-5）给准确的费米能与色散导数；全网格已满足它的前提"
+
+  - when:
+      metallicity: [semiconductor, insulator]
+    set: { ismear: 0, sigma: 0.05 }
+    reason: "半导体/绝缘体：高斯展宽避免带边被四面体法在稀网格上扭曲"
+
+  - when:
+      dimensionality: 2D
+    set: { vacuum_thickness: 15.0, dipole_correction: true, lvtot: true }
+    reason: "二维体系：真空层 ≥15 Å 并开偶极修正；面外方向没有色散，输运张量会退化成面内 2×2"
+
+  - when:
+      vdw_dominated: true
+    set: { ivdw: 11, dispersion: D3 }
+    reason: "vdW 主导体系：层间距错了，面外色散与载流子有效质量都错"
+
+depends_on:
+  - recipe: structure_optimization
+    outputs: [CONTCAR, CHGCAR]
+    pass_to: { poscar: CONTCAR, chgcar: CHGCAR }
+
+engines:
+  vasp:
+    functional: PBE
+    fingerprint_keys: [functional, ENCUT, KPOINTS_density, LDAU, POTCAR_hash, ICHARG, ISPIN]
+    steps:
+      - name: scf_dense
+        description: 高密度自洽基态（48 Å⁻¹）：输运对费米面附近的 k 密度比对总能敏感
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-7
+          NELM: 200
+          ALGO: Normal
+          IBRION: -1
+          NSW: 0
+          ISYM: 2
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+          # 金属 + 密集网格上 AMIX/BMIX 收紧：P3-06 实测 ISMEAR=-5 + EDIFF=1E-8 在金属上
+          # 收敛不到，这里用 EDIFF=1E-7 + 混合参数，宁可松一档也不要撞 NELM
+          AMIX: 0.2
+          BMIX: 0.0001
+        kpoints:
+          scheme: auto_density
+          density: 48
+
+      - name: transport_mesh
+        description: >-
+          全网格能带（ICHARG=11，ISYM=-1）：速度为网格差分，必须 n1×n2×n3 全覆盖
+        depends_on_step: scf_dense
+        restart_from: {poscar: CONTCAR, chgcar: CHGCAR}
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          EDIFF: 1.0E-7
+          NELM: 200
+          ALGO: Normal
+          ICHARG: 11
+          NBANDS: auto
+          # 输运要的是"费米面附近的态"：比占据带多一倍留出余量（κ/τ 需要空带）
+          nbands_factor: 3.0
+          IBRION: -1
+          NSW: 0
+          # ⚠️ 必须是 -1：ISYM=0 仍会做时间反演约化（16³ → 2052 点，速度差分邻居缺失）
+          ISYM: -1
+          LWAVE: false
+          LCHARG: false
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          # 75 Å⁻¹ ≈ Si2（a=5.43 Å）的 24³ = 13824 点；换体系看 plan 里渲染出的网格
+          density: 75
+
+validation:
+  - check: scf_converged
+    message: "SCF 未收敛时费米能会漂几十 meV，σ/τ 与 Seebeck 直接跟着漂"
+  - check: kmesh_full_grid
+    severity: error
+    message: "输运的 k 网格必须是完整的 n1×n2×n3（ISYM=-1）；被对称性约化过就没有差分邻居，算出来是错的且不会报错"
+  - check: kpoint_density
+    severity: warning
+    message: "输运积分对 k 密度敏感：与上一档网格比较 σ/τ（assayer transport 的跨网格散布），>5% 就加密"
+  - check: electron_count_sum_rule
+    severity: error
+    message: "在 VASP 的 E-fermi 上数出的电子数必须等于 NELECT（差 0.02 个以上说明 k 点权重/网格不对）"
+
+parsers: [outcar_vasp, eigenval_band]
+
+resource_profile:
+  cores_per_node: 32
+  cores_min: 8
+  nodes_per_100_atoms: 1
+  walltime_hours_per_100_atoms: 6
+  memory_gb_per_node: 128
+
+notes:
+  - "输运系数全是后处理量：一次 VASP 只给一份本征值，温度与掺杂可以随便扫（assayer transport --temperature 300 400 600 --doping -1e19 -1e20），不额外花机时"
+  - "σ/τ、κ/τ、μ/τ 都不是可报的物理量：它们差一个 τ。金属的 τ 在 1e-14 s 量级，半导体差好几个数量级，所以只有 Lorenz 数（κ/(σT)）与 Seebeck 是完全 τ 无关的"
+  - "Lorenz 数是最省事的自检：金属在弹性散射极限下 L/L₀ → 1（自由电子值 2.44295e-8 W·Ω/K²）；偏得远说明要么不在简并极限，要么 κ 的求和窗口不够"
+  - "BoltzTraP2 的输入可以顺手导出（--btp2-out）：case.energy 要 **Rydberg** 能量与分数坐标，case.structure 要 Bohr 晶格。本仓自己算输运，导出只是给'装了 btp2 的机器'做交叉核对"
+  - "自旋极化（ISPIN=2）的输运**没有打通**：EIGENVAL 的 5 列写法能读，但 CRTA 的求和要按通道分开口径，本任务的算例都是非磁体系；要做磁性输运请先补这条链"
+  - "非共线/SOC（ISPIN=4）的 EIGENVAL 目前被解析器直接拒绝：SOC 输运（反常霍尔、自旋霍尔）是另一个量级的工作"

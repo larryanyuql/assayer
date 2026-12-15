@@ -1,0 +1,202 @@
+# 配方：弹性常数（elastic_tensor）—— 设计文档 §5「力学性质」行（任务 P1-08）
+#
+# 物理解法：弹性常数是总能对**形变的二阶导数**，VASP 的 IBRION=6 用有限差分自动
+# 遍历 6 个独立的形变方向（ε_xx、ε_yy、ε_zz、ε_yz、ε_xz、ε_xy），每一步再做一次
+# 离子弛豫（ISIF=3）⇒ 得到含内部原子弛豫贡献的完整 C_ij（这正是"6 个形变方向"
+# 的含义：均匀形变 3 个 + 切变 3 个），不需要手工逐个改 POSCAR。
+#
+# 三条精度要求（都是物理，不是调参）：
+#   1. ENCUT 加余量：二阶导对截断误差比对总能更敏感（平台默认 ENMAX×1.3，
+#      本配方提到 ×1.4）；
+#   2. 参考态残余应力必须接近 0：形变前的晶胞若没弛豫好，C_ij 会带一个常数偏差；
+#   3. 位移幅度 POTIM 要小（0.015 Å）：幅度过大会进入非线性区，弹性常数被高估。
+#
+# 两个"看起来省事、实际会毁掉作业"的设置（2026-11-23 真实作业撞出来的）：
+#   * **ISYM 必须开（=2），不能设 0**：IBRION=6 正是靠结构对称性把 6 个形变方向
+#     合并成最少的几组（fcc 原胞只需 2 组）。ISYM=0 的同时也关掉了 k 点的对称
+#     约化——同一个 26³ 网格从 ~200 个不可约点变成 **8792** 个，单次 SCF 贵几十倍。
+#   * **EDIFFG 必须显式给**：IBRION=6 每个形变点内部还要弛豫离子，默认 EDIFFG
+#     = 10×EDIFF = 1e-6 eV，离子步会一直磨。给 -0.01 eV/Å（力判据）即可。
+#   * **NCORE 必须是 1**：形变胞对称性更低，VASP 要补 k 点，而补 k 点要求
+#     NPAR = 核数；NCORE>1 时作业会在第一个形变点直接退出（见作业内注释与
+#     P3-03 记录里的实测）。
+schema: assayer.recipe/1
+
+id: elastic_tensor
+version: 1.0.0
+calculation_type: mechanical
+description: >-
+  弹性常数：先做紧弛豫得到零应力参考态，再用 IBRION=6 + NFREE=4 对 6 个独立
+  形变方向（ε_xx/ε_yy/ε_zz/ε_yz/ε_xz/ε_xy）做有限差分，产出 C_ij 与派生的
+  K/G/E/ν。ENCUT 在平台默认上再加余量。含 f 电子自动加 +U。
+provides:
+  - elastic_constants
+  - bulk_modulus
+  - shear_modulus
+  - youngs_modulus
+  - poisson_ratio
+  - stress
+accuracy: accurate
+method: GGA
+
+method_bias:
+  LDA: -10
+  GGA: 0
+  GGA+U: 15
+  meta-GGA: 20
+  hybrid: 30
+
+applicability:
+  dimensionality: [3D, 2D, 1D, 0D]
+  metallicity: [metal, semiconductor, insulator]
+  magnetic_order: [NM, FM, AFM, FiM, para]
+  engine: [vasp]
+  requires_prerequisite: []
+
+modifiers:
+  - when:
+      contains_f: true
+    set: { lda_u: true, ldauu: auto, ldaul: auto, lmaxmix: 6 }
+    reason: "含 f 电子：4f/5f 的关联修正直接改变键强与晶格常数，不加 +U 的弹性常数不可用（通常偏软）"
+
+  - when:
+      contains_heavy: true
+    set: { lasph: true, lreal: false }
+    reason: "含重元素：全势球修正（LASPH）影响应力张量（VASP 会把应力写成非球面贡献），必须开启"
+
+  - when:
+      metallicity: metal
+    set: { ismear: -5, sigma: 0.05 }
+    reason: >-
+      金属：四面体法（ISMEAR=-5，带 Blöchl 修正）给出正确的费米面占据。
+      **不要换成 Methfessel-Paxton**：2026-11-23 在单原子 Al 上实测过，
+      ISMEAR=1/SIGMA=0.10 给出 C44 = −10.1 GPa（负的剪切常数，物理上不可能），
+      而同一体系四面体法给出 C44 = +35.3 GPa。展宽项对形变的导数把剪切响应淹没了
+      （2026-11-23 实测）。
+
+  - when:
+      metallicity: [semiconductor, insulator]
+    set: { ismear: 0, sigma: 0.05 }
+    reason: "半导体/绝缘体：高斯展宽（ISMEAR=0）稳定 SCF，且形变后 k 点会重排，四面体法容易报错"
+
+  - when:
+      dimensionality: 2D
+    set: { vacuum_thickness: 15.0, dipole_correction: true, lvtot: true }
+    reason: "二维体系：真空层 ≥15 Å 并开偶极修正；弱相互作用层状材料的 C_33 对真空层厚度极敏感"
+
+  - when:
+      vdw_dominated: true
+    set: { ivdw: 11, dispersion: D3 }
+    reason: "vdW 主导体系：加 D3(BJ) 校正，否则层间方向（C_33、C_44）的弹性常数会被严重低估"
+
+  - when:
+      num_sites: ">100"
+    set: { lreal: true, algo: Fast }
+    reason: "大体系（>100 原子）：实空间投影 + Fast 算法；注意 LREAL=True 会引入 Pulay 应力偏差，大体系必须在同一设置下与参考值比较"
+
+depends_on:
+  - recipe: structure_optimization
+    outputs: [CONTCAR, CHGCAR]
+    pass_to: { poscar: CONTCAR, chgcar: CHGCAR }
+
+engines:
+  vasp:
+    functional: PBE
+    fingerprint_keys: [functional, ENCUT, KPOINTS_density, LDAU, POTCAR_hash, IBRION, NFREE]
+    steps:
+      - name: relax_reference
+        description: 零应力参考态：残余应力会以常数项进入弹性常数，必须收到 2 meV/Å
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          # 二阶导对截断更敏感：在平台默认 ENMAX×1.3 之上再加到 ×1.4
+          encut_factor: 1.4
+          EDIFF: 1.0E-7
+          NELM: 200
+          IBRION: 2
+          ISIF: 3
+          NSW: 300
+          EDIFFG: -0.002
+          ISYM: 2
+          LWAVE: false
+          LCHARG: true
+          NCORE: auto
+        kpoints:
+          scheme: auto_density
+          density: 40
+
+      - name: elastic_tensor
+        description: >-
+          IBRION=6 有限差分弹性张量：自动遍历 6 个独立形变方向 ε_xx/ε_yy/ε_zz/ε_yz/ε_xz/ε_xy，
+          NFREE=4 每个方向取 4 个位移点，ISIF=3 同时放开离子与晶胞（含内部弛豫贡献）
+        depends_on_step: relax_reference
+        # 只接 CONTCAR：WAVECAR 对 >50 原子体系是 GB 级传输，而少一次 SCF 的收益
+        # 在几百个形变点面前可以忽略——不接比"接了却没有"更诚实
+        restart_from: { poscar: CONTCAR }
+        incar:
+          PREC: Accurate
+          ENCUT: auto
+          encut_factor: 1.4
+          EDIFF: 1.0E-7
+          NELM: 200
+          ALGO: Normal
+          # 弹性/声子类的二阶导计算
+          IBRION: 6
+          ISIF: 3
+          NFREE: 4
+          # 位移幅度：0.015 Å 是"够大以盖过数值噪声、够小以留在谐振区"的常用折中
+          POTIM: 0.015
+          # 每个形变点内部还要弛豫离子：显式给力判据，别落到默认的 1e-6 eV
+          EDIFFG: -0.01
+          # 对称性必须开（IBRION=6 靠它合并等价形变，同时把 k 点约化掉几十倍）
+          ISYM: 2
+          # **NCORE 必须是 1**（2026-11-23 实测，见 P3-03 记录）：形变后的胞
+          # 对称性更低，VASP 需要给原来的不可约点集**补 k 点**，而补点要求
+          # NPAR = 核数（即 NCORE=1）。否则 VASP 直接拒绝：
+          #   "VASP internal routines have requested a change of the k-point set.
+          #    Unfortunately, this is only possible if NPAR=number of nodes."
+          # 代价是放弃"一条带分给 NCORE 个核"的并行；单胞类体系本来就更适合
+          # 按 k 点并行，实测 NCORE=1 比 NCORE=4 还快。
+          NCORE: 1
+          # 应力/弹性常数要求关闭实空间投影（Pulay 应力）；大体系由修饰符改回
+          LREAL: false
+          # 全势球修正让应力张量在形变后仍然正确
+          LASPH: true
+          LWAVE: false
+          LCHARG: false
+        kpoints:
+          scheme: auto_density
+          density: 40
+
+validation:
+  - check: elastic_stability
+    severity: error
+    message: "机械稳定性（Born 判据）不满足：对称化后 C 必须正定（6 个特征值全为正），且立方/六方/四方/正交各晶系的解析判据（C_11−C_12>0、C_44>0、C_11+2C_12>0 等）必须同时成立；否则该相在 0 K 下会自发畸变（对应虚频声子）"
+  - check: scf_converged
+  - check: ionic_converged
+    value: 0.002
+    tolerance: 0.005
+    severity: warning
+    message: "参考态残余力过大时弹性常数带常数偏差；请先确认 relax_reference 真的收敛"
+
+parsers: [outcar_vasp]
+
+resource_profile:
+  cores_per_node: 32
+  cores_min: 4
+  # 6 个形变方向 × NFREE 个位移点都由 IBRION=6 在一个作业内串行完成，
+  # 因此单作业墙钟很长、且实测需要独立的许可证席位
+  nodes_per_100_atoms: 2
+  walltime_hours_per_100_atoms: 24
+  memory_gb_per_node: 128
+  min_walltime_hours: 12
+  license_tokens: 4
+
+notes:
+  - "6 个独立形变方向 = 3 个正应变（ε_xx/ε_yy/ε_zz）+ 3 个切应变（ε_yz/ε_xz/ε_xy）；IBRION=6 用空间群对称性把等价的形变合并，所以实际位移组合数通常少于 6×NFREE，但物理上是同一组二阶导数"
+  - "另一种等价做法是手工对每个方向施加有限应变、用 ISIF=2 静态算应力再线性拟合；IBRION=6 就是这条流程的内置版本，且自动用对称性减少计算量"
+  - "ENCUT 提升（encut_factor=1.4）的理由：C_ij 是能量的二阶导，截断误差在差分里会被放大；同样的道理适用于 POTIM（位移幅度）"
+  - "LREAL=False 只对小体系安全：>100 原子时由修饰符切回 LREAL=True，但此时 C_ij 会有 Pulay 应力偏差，只能做趋势比较"
+  - "弹性常数必须与实验/文献在**同一泛函**下比较：GGA 通常低估体积模量 3–8%，+U 会把它抬高"
+  - "ISYM=2 与 k 点密度 40 Å⁻¹ 的实测依据：单原子 Al 原胞在 ISYM=0 + 26³ 网格下不可约 k 点 8792 个、单次 SCF 数分钟；改回 ISYM=2 + 18³ 后不可约点约 200 个，整个作业（含 8 个形变点）降到分钟级（2026-11-23 实测）"
+  - "本配方的 k 点密度**低于**能带/DOS 配方：弹性常数只要应力差分的平滑性，过密网格（>60 Å⁻¹）带来的是墙钟而不是精度——实测 14³ 与 18³ 的 C_ij 差别 <0.5 GPa"
